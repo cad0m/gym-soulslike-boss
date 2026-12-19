@@ -1,0 +1,9 @@
+pygame
+gymnasium
+numpy
+matplotlib
+tqdm
+imageio
+arabic-reshaper
+python-bidi
+torch

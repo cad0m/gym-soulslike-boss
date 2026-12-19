@@ -1,0 +1,7 @@
+| Rule-based | 85 % | 24.5 s | 67 | 1.2 | 0.9 | 98 | 16.1 | 8.7 | victory 85, dead 15 | idle 51%, move E 18%, move SW 9%, move W 8%
+| ppo seed 0, best | 91 % | 31.6 s | 97 | 1.6 | 2.0 | 99 | 12.5 | 10.4 | victory 91, dead 9 | move W 25%, idle 21%, roll SE 9%, attack 8%
+| ppo seed 0, final | 89 % | 21.1 s | 91 | 1.6 | 1.9 | 99 | 6.0 | 9.8 | victory 89, dead 11 | move N 21%, heal 18%, move SE 10%, idle 10%
+| ppo seed 1, best | 68 % | 49.6 s | 108 | 1.8 | 2.0 | 95 | 30.9 | 11.7 | victory 68, dead 20, time limit 12 | idle 22%, move N 18%, heal 10%, move NW 10%
+| ppo seed 1, final | 71 % | 65.3 s | 96 | 1.6 | 2.0 | 96 | 40.4 | 12.9 | victory 71, time limit 22, dead 7 | move N 18%, idle 17%, move W 16%, move NW 11%
+| ppo seed 2, best | 83 % | 62.0 s | 76 | 1.2 | 2.0 | 98 | 34.8 | 14.2 | victory 83, time limit 16, dead 1 | move W 28%, move NE 17%, move E 11%, move NW 9%
+| ppo seed 2, final | 87 % | 52.9 s | 94 | 1.5 | 2.0 | 97 | 21.4 | 12.7 | victory 87, dead 7, time limit 6 | move W 29%, move SE 17%, move NW 13%, heal 12%

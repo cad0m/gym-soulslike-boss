@@ -1,0 +1,156 @@
+"""Shared code: env import, evaluation, run logging (CSV, checkpoints, test JSON), network, seeding."""
+
+import copy
+import csv
+import hashlib
+import json
+import os
+import sys
+import time
+
+import numpy as np
+import torch
+from torch import nn
+from tqdm import tqdm
+
+# the game and the env live one folder up
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+import game as g  # noqa: E402
+from boss_env import ACTIONS, OBS_NAMES, BossFightEnv  # noqa: E402
+
+N_OBS = len(OBS_NAMES)  # 29
+N_ACTIONS = len(ACTIONS)  # 19
+HERE = os.path.dirname(os.path.abspath(__file__))
+RESULTS = os.path.join(HERE, "results")
+CHECKPOINTS = os.path.join(HERE, "checkpoints")
+
+EVAL_EPISODES = 20
+EVAL_SEED = 100_000  # eval fights: seeds 100000-100019
+TEST_EPISODES = 100
+TEST_SEED = 200_000  # test fights: never used for training or checkpoint selection
+
+
+def greedy(net):
+    """The policy of a trained network: the action with the highest output (Q-value for DQN, logit for PPO/A2C)."""
+
+    def policy(obs):
+        with torch.no_grad():
+            return int(net(torch.from_numpy(obs)).argmax())
+
+    return policy
+
+
+def evaluate(policy, episodes=EVAL_EPISODES, first_seed=EVAL_SEED):
+    """Play fights first_seed .. first_seed + episodes - 1. Returns win rate, mean return, mean boss HP left."""
+    env = BossFightEnv()
+    wins = 0
+    returns = []
+    boss_hp = []
+    for episode in range(episodes):
+        obs, info = env.reset(seed=first_seed + episode)
+        done = False
+        total = 0.0
+        while not done:
+            obs, reward, terminated, truncated, info = env.step(policy(obs))
+            total += reward
+            done = terminated or truncated
+        wins += info["result"] == "victory"
+        returns.append(total)
+        boss_hp.append(info["boss_hp"])
+    return wins / episodes, float(np.mean(returns)), float(np.mean(boss_hp))
+
+
+class RunLog:
+    """One training run: evaluate() every EVAL_EVERY steps (CSV row, best and quarter checkpoints), finish() at the end (test JSON)."""
+
+    COLUMNS = ["env_steps", "win_rate", "mean_return", "boss_hp_left", "train_episodes", "seconds"]
+
+    def __init__(self, algo, seed, total_steps, extra_columns=()):
+        self.name = algo
+        self.seed = seed
+        self.extra_columns = list(extra_columns)
+        self.quarter = total_steps // 4
+        self.next_checkpoint = self.quarter
+        self.best_score = (-1.0, -np.inf)  # best (win rate, mean return) so far
+        self.start = time.perf_counter()
+
+        os.makedirs(os.path.join(RESULTS, self.name), exist_ok=True)
+        self.csv_path = os.path.join(RESULTS, self.name, f"seed{seed}.csv")
+        with open(self.csv_path, "w", newline="") as f:
+            csv.writer(f).writerow(self.COLUMNS + self.extra_columns)
+
+    def evaluate(self, net, step, episodes, extra=None):
+        win_rate, mean_return, boss_hp = evaluate(greedy(net))
+        seconds = round(time.perf_counter() - self.start, 1)
+        extra = extra or {}
+        diagnostics = [round(extra.get(name, float("nan")), 5) for name in self.extra_columns]
+        with open(self.csv_path, "a", newline="") as f:
+            csv.writer(f).writerow([step, win_rate, mean_return, boss_hp, episodes, seconds] + diagnostics)
+        tqdm.write(f"step {step:>9,}  win {win_rate:5.0%}  return {mean_return:+.2f}  boss hp left {boss_hp:5.1f}")
+
+        if (win_rate, mean_return) > self.best_score:
+            self.best_score = (win_rate, mean_return)
+            save_checkpoint(net, self.name, self.seed, "best")
+        if step >= self.next_checkpoint:
+            save_checkpoint(net, self.name, self.seed, step)
+            self.next_checkpoint = (step // self.quarter + 1) * self.quarter
+
+    def finish(self, net, settings, time_penalty):
+        """Test the best and the final network on 100 fights never used before, then write the run's json."""
+        best_net = copy.deepcopy(net)
+        best_net.load_state_dict(torch.load(os.path.join(CHECKPOINTS, f"{self.name}_seed{self.seed}_best.pt")))
+        test = {}
+        for label, tested in [("best", best_net), ("final", net)]:
+            win_rate, mean_return, boss_hp = evaluate(greedy(tested), TEST_EPISODES, TEST_SEED)
+            test[label] = {"win_rate": win_rate, "mean_return": mean_return, "boss_hp_left": boss_hp}
+
+        with open(g.__file__, "rb") as f:
+            game_version = hashlib.sha256(f.read()).hexdigest()[:12]  # changes whenever game.py changes
+        summary = {
+            "algo": self.name,
+            "seed": self.seed,
+            "time_penalty": time_penalty,
+            "game_py_sha256": game_version,
+            "date": time.strftime("%Y-%m-%d %H:%M"),
+            "settings": settings,
+            "test": test,
+        }
+        path = os.path.join(RESULTS, self.name, f"seed{self.seed}.json")
+        with open(path, "w") as f:
+            json.dump(summary, f, indent=2)
+        print(
+            f"test on {TEST_EPISODES} unseen fights: best {test['best']['win_rate']:.0%}, "
+            f"final {test['final']['win_rate']:.0%} -> {path}"
+        )
+
+
+def average(stats):
+    """Mean of each value over a list of dicts (one dict per gradient update). Empty list -> {}."""
+    if not stats:
+        return {}
+    return {name: float(np.mean([s[name] for s in stats])) for name in stats[0]}
+
+
+def mlp(n_in, n_out, hidden=256, activation=nn.ReLU):
+    return nn.Sequential(
+        nn.Linear(n_in, hidden),
+        activation(),
+        nn.Linear(hidden, hidden),
+        activation(),
+        nn.Linear(hidden, n_out),
+    )
+
+
+def save_checkpoint(net, algo, seed, steps):
+    os.makedirs(CHECKPOINTS, exist_ok=True)
+    path = os.path.join(CHECKPOINTS, f"{algo}_seed{seed}_{steps}.pt")
+    torch.save(net.state_dict(), path)
+    return path
+
+
+def set_seed(seed):
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.set_num_threads(1)  # small networks: one thread per run

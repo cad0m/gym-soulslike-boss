@@ -1,0 +1,40 @@
+{
+  "algo": "a2c",
+  "seed": 1,
+  "time_penalty": 0.0,
+  "game_py_sha256": "ddd71fbee0f0",
+  "date": "2026-12-19 06:02",
+  "settings": {
+    "N_ACTIONS": 19,
+    "N_OBS": 29,
+    "N_ENVS": 8,
+    "N_STEPS": 5,
+    "GAMMA": 0.99,
+    "GAE_LAMBDA": 1.0,
+    "LR": 0.0007,
+    "ENTROPY_COEF": 0.0,
+    "VALUE_COEF": 0.5,
+    "MAX_GRAD_NORM": 0.5,
+    "EVAL_EVERY": 25000,
+    "DIAGNOSTICS": [
+      "policy_loss",
+      "value_loss",
+      "entropy",
+      "grad_norm",
+      "adv_abs_mean"
+    ],
+    "total_steps": 1000000
+  },
+  "test": {
+    "best": {
+      "win_rate": 1.0,
+      "mean_return": 1.7039,
+      "boss_hp_left": 0.0
+    },
+    "final": {
+      "win_rate": 1.0,
+      "mean_return": 1.7146999999999997,
+      "boss_hp_left": 0.0
+    }
+  }
+}

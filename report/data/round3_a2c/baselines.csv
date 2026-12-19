@@ -1,0 +1,3 @@
+agent,win_rate,mean_return,boss_hp_left
+random,0.0,-1.8607999999999996,86.08
+rule-based,0.72,1.0544,3.52

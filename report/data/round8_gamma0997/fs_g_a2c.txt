@@ -1,0 +1,6 @@
+| a2c_gamma0.997_seed0_best | 39 % | 11.7 s | 178 | 3.0 | 2.0 | 95 | 0.0 | 8.3 | dead 61, victory 39 | move S 29%, move W 21%, attack 20%, move SW 13%
+| a2c_gamma0.997_seed0_3000000 | 43 % | 11.7 s | 175 | 3.0 | 2.0 | 91 | 0.0 | 8.0 | dead 57, victory 43 | move SW 69%, attack 17%, idle 7%, heal 3%
+| a2c_gamma0.997_seed1_best | 28 % | 14.5 s | 159 | 2.8 | 2.0 | 86 | 0.7 | 8.0 | dead 72, victory 28 | move NW 39%, move S 27%, heal 15%, attack 13%
+| a2c_gamma0.997_seed1_3000000 | 37 % | 11.7 s | 181 | 3.1 | 2.0 | 91 | 0.0 | 8.1 | dead 63, victory 37 | idle 39%, move SW 32%, attack 21%, heal 8%
+| a2c_gamma0.997_seed2_best | 49 % | 12.0 s | 174 | 2.9 | 2.0 | 90 | 0.0 | 8.1 | dead 51, victory 49 | move N 50%, move NW 30%, attack 11%, heal 5%
+| a2c_gamma0.997_seed2_3000000 | 44 % | 11.7 s | 169 | 2.9 | 1.8 | 91 | 0.0 | 8.2 | dead 56, victory 44 | move NW 44%, idle 30%, attack 13%, heal 8%

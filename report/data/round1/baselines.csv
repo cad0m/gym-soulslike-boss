@@ -1,0 +1,7 @@
+agent,seed,win_rate,mean_return
+random,0,0.0,-1.6880000000000002
+random,1,0.0,-1.6939999999999995
+random,2,0.0,-1.6917000000000002
+rule-based,0,0.9,1.5597999999999999
+rule-based,1,0.85,1.4037
+rule-based,2,0.9,1.5441

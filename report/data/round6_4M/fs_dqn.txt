@@ -1,0 +1,6 @@
+| dqn seed 0, best | 23 % | 12.1 s | 165 | 3.0 | 1.7 | 78 | 0.7 | 8.8 | dead 77, victory 23 | move SW 37%, idle 18%, attack 16%, move E 6%
+| dqn seed 0, final | 0 % | 27.3 s | 171 | 3.2 | 2.0 | 45 | 19.4 | 8.2 | dead 100 | move S 20%, roll SE 16%, heal 14%, roll W 13%
+| dqn seed 1, best | 3 % | 11.7 s | 165 | 3.1 | 1.8 | 78 | 4.3 | 6.8 | dead 97, victory 3 | heal 42%, attack 11%, move SE 11%, move E 10%
+| dqn seed 1, final | 0 % | 35.2 s | 181 | 3.3 | 2.0 | 13 | 24.4 | 1.5 | dead 97, time limit 3 | move E 25%, move N 18%, roll NW 10%, move W 10%
+| dqn seed 2, best | 8 % | 18.2 s | 162 | 3.1 | 1.6 | 77 | 6.5 | 7.1 | dead 92, victory 8 | move SW 53%, roll N 17%, move NW 9%, attack 4%
+| dqn seed 2, final | 0 % | 35.6 s | 184 | 3.7 | 1.9 | 15 | 28.4 | 1.5 | dead 95, time limit 5 | move SW 16%, move NW 15%, move N 12%, move NE 11%

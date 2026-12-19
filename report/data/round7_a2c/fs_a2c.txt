@@ -1,0 +1,6 @@
+| a2c seed 0, best | 19 % | 61.2 s | 119 | 2.0 | 1.9 | 78 | 24.6 | 15.0 | time limit 48, dead 33, victory 19 | move NW 33%, move W 16%, move SE 11%, heal 8%
+| a2c seed 0, final | 0 % | 80.2 s | 113 | 1.9 | 1.9 | 57 | 38.7 | 7.9 | time limit 72, dead 28 | move E 35%, move NW 35%, roll W 8%, move W 5%
+| a2c seed 1, best | 34 % | 71.8 s | 104 | 1.8 | 2.0 | 86 | 41.0 | 20.6 | time limit 44, victory 34, dead 22 | heal 30%, move NE 18%, move W 13%, roll SW 13%
+| a2c seed 1, final | 0 % | 90.0 s | 52 | 0.8 | 1.6 | 0 | 73.5 | 5.0 | time limit 100 | roll W 19%, move S 19%, move SW 17%, move E 16%
+| a2c seed 2, best | 46 % | 69.3 s | 107 | 1.8 | 2.0 | 90 | 26.9 | 20.6 | victory 46, time limit 38, dead 16 | move N 32%, move NE 20%, move NW 12%, attack 8%
+| a2c seed 2, final | 48 % | 32.9 s | 142 | 2.5 | 2.0 | 85 | 8.8 | 15.7 | dead 52, victory 48 | move N 37%, move NE 18%, move NW 15%, attack 12%

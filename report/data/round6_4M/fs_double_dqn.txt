@@ -1,0 +1,6 @@
+| double_dqn seed 0, best | 1 % | 16.0 s | 175 | 3.3 | 1.7 | 67 | 8.5 | 8.6 | dead 99, victory 1 | move NW 23%, idle 16%, attack 12%, move E 9%
+| double_dqn seed 0, final | 0 % | 37.3 s | 182 | 3.5 | 2.0 | 40 | 23.8 | 4.8 | dead 100 | move NE 51%, roll NW 18%, move N 7%, move NW 4%
+| double_dqn seed 1, best | 5 % | 23.0 s | 172 | 3.2 | 2.0 | 50 | 15.7 | 5.3 | dead 95, victory 5 | move NE 16%, roll W 10%, move SW 9%, move NW 9%
+| double_dqn seed 1, final | 0 % | 38.8 s | 190 | 3.6 | 2.0 | 13 | 31.9 | 2.4 | dead 99, time limit 1 | move E 44%, roll SW 25%, move NE 15%, roll N 8%
+| double_dqn seed 2, best | 17 % | 10.4 s | 162 | 3.1 | 1.5 | 74 | 1.4 | 11.0 | dead 83, victory 17 | attack 43%, move E 10%, move SE 10%, move N 7%
+| double_dqn seed 2, final | 0 % | 36.8 s | 177 | 3.2 | 1.7 | 40 | 27.4 | 5.2 | dead 98, time limit 2 | move NW 53%, roll E 28%, roll SW 8%, move SE 4%

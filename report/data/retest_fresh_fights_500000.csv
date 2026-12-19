@@ -1,0 +1,45 @@
+agent,win_rate,mean_return,boss_hp_left
+round6_4M dqn_seed0_best.pt,0.17,-0.949,18.92
+round6_4M dqn_seed0_4000000.pt,0.0,-1.9271,54.16
+round6_4M dqn_seed1_best.pt,0.02,-1.3433,22.64
+round6_4M dqn_seed1_4000000.pt,0.0,-2.3393,85.0
+round6_4M dqn_seed2_best.pt,0.04,-1.4169,24.24
+round6_4M dqn_seed2_4000000.pt,0.0,-2.383,85.48
+round6_4M double_dqn_seed0_best.pt,0.0,-1.5859,33.76
+round6_4M double_dqn_seed0_4000000.pt,0.0,-2.1933,61.96
+round6_4M double_dqn_seed1_best.pt,0.02,-1.8413,51.32
+round6_4M double_dqn_seed1_4000000.pt,0.0,-2.4574,87.64
+round6_4M double_dqn_seed2_best.pt,0.19,-0.9808,24.48
+round6_4M double_dqn_seed2_4000000.pt,0.0,-2.1413,59.68
+rule-based,0.8,0.8806,2.48
+random,0.0,-2.1346,85.72
+round6_4M ppo_seed0_best.pt,0.84,0.8563,1.6
+round6_4M ppo_seed0_4001792.pt,0.86,1.0264,1.88
+round6_4M a2c_seed0_best.pt,0.49,-0.1096,3.84
+round6_4M a2c_seed0_4000000.pt,0.56,0.0751,5.96
+round6_4M ppo_seed1_best.pt,0.64,-0.0094,6.48
+round6_4M ppo_seed1_4001792.pt,0.64,0.2931,4.56
+round6_4M a2c_seed1_best.pt,0.34,-0.2301,15.0
+round6_4M a2c_seed1_4000000.pt,0.0,-1.3798,79.24
+round6_4M ppo_seed2_best.pt,0.83,0.7952,2.96
+round6_4M ppo_seed2_4001792.pt,0.74,0.3921,3.68
+round6_4M a2c_seed2_best.pt,0.32,-1.1397,21.32
+round6_4M a2c_seed2_4000000.pt,0.16,-1.1895,19.68
+round7_a2c a2c_seed0_best.pt,0.22,-0.7629,18.72
+round7_a2c a2c_seed0_4000000.pt,0.0,-1.2732,40.96
+round7_a2c a2c_seed1_best.pt,0.38,-0.5357,14.48
+round7_a2c a2c_seed1_4000000.pt,0.0,-1.344,99.4
+round7_a2c a2c_seed2_best.pt,0.44,-0.4309,13.76
+round7_a2c a2c_seed2_4000000.pt,0.51,-0.3557,11.08
+round8_gamma0997 ppo_gamma0.997_seed0_best.pt,0.06,-0.6683,21.28
+round8_gamma0997 ppo_gamma0.997_seed0_3000320.pt,0.06,-0.6683,21.28
+round8_gamma0997 a2c_gamma0.997_seed0_best.pt,0.48,-0.1134,3.04
+round8_gamma0997 a2c_gamma0.997_seed0_3000000.pt,0.44,-0.2338,7.88
+round8_gamma0997 ppo_gamma0.997_seed1_best.pt,0.99,1.4992,0.4
+round8_gamma0997 ppo_gamma0.997_seed1_3000320.pt,0.91,1.1673,3.36
+round8_gamma0997 a2c_gamma0.997_seed1_best.pt,0.37,-0.3808,11.16
+round8_gamma0997 a2c_gamma0.997_seed1_3000000.pt,0.45,-0.2092,5.56
+round8_gamma0997 ppo_gamma0.997_seed2_best.pt,0.94,1.2372,1.56
+round8_gamma0997 ppo_gamma0.997_seed2_3000320.pt,0.87,1.0011,3.64
+round8_gamma0997 a2c_gamma0.997_seed2_best.pt,0.62,0.2283,4.64
+round8_gamma0997 a2c_gamma0.997_seed2_3000000.pt,0.51,-0.0421,6.16

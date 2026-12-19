@@ -1,0 +1,6 @@
+| ppo_gamma0.997_seed0_best | 4 % | 86.3 s | 87 | 1.4 | 2.0 | 76 | 57.9 | 9.3 | time limit 91, dead 5, victory 4 | move E 24%, move W 13%, move SW 9%, heal 9%
+| ppo_gamma0.997_seed0_3000320 | 4 % | 86.3 s | 87 | 1.4 | 2.0 | 76 | 57.9 | 9.3 | time limit 91, dead 5, victory 4 | move E 24%, move W 13%, move SW 9%, heal 9%
+| ppo_gamma0.997_seed1_best | 98 % | 28.3 s | 25 | 0.4 | 0.6 | 99 | 5.5 | 12.7 | victory 98, dead 2 | move S 17%, move N 14%, move NE 13%, heal 13%
+| ppo_gamma0.997_seed1_3000320 | 90 % | 29.3 s | 68 | 1.2 | 1.7 | 97 | 7.1 | 14.4 | victory 90, dead 10 | move S 23%, move N 14%, heal 12%, move NE 9%
+| ppo_gamma0.997_seed2_best | 92 % | 33.2 s | 68 | 1.1 | 1.8 | 98 | 10.3 | 11.0 | victory 92, dead 8 | move N 29%, heal 18%, move NW 13%, attack 9%
+| ppo_gamma0.997_seed2_3000320 | 85 % | 28.9 s | 70 | 1.2 | 1.5 | 96 | 8.4 | 10.0 | victory 85, dead 15 | move N 23%, idle 16%, heal 16%, move NW 12%

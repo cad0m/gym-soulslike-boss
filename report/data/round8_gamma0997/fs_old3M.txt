@@ -1,0 +1,6 @@
+| ppo_seed0_3000320 | 67 % | 46.9 s | 108 | 1.9 | 2.0 | 89 | 22.5 | 11.0 | victory 67, dead 30, time limit 3 | idle 20%, move S 16%, heal 13%, roll NW 7%
+| ppo_seed1_3000320 | 58 % | 62.5 s | 117 | 1.9 | 2.0 | 89 | 28.4 | 12.1 | victory 58, dead 22, time limit 20 | move E 28%, move W 24%, move SW 13%, heal 11%
+| ppo_seed2_3000320 | 0 % | 24.8 s | 160 | 3.0 | 2.0 | 9 | 6.7 | 1.1 | dead 98, time limit 2 | heal 59%, move SW 19%, idle 7%, move E 5%
+| a2c_seed0_3000000 | 0 % | 57.3 s | 145 | 2.6 | 2.0 | 64 | 34.2 | 6.5 | dead 64, time limit 36 | move W 42%, move SE 20%, move S 9%, move NW 5%
+| a2c_seed1_3000000 | 0 % | 87.4 s | 40 | 0.7 | 1.0 | 0 | 81.2 | 0.0 | time limit 95, dead 5 | move NE 25%, roll S 23%, roll NW 18%, heal 15%
+| a2c_seed2_3000000 | 25 % | 66.9 s | 121 | 2.1 | 2.0 | 80 | 39.3 | 15.0 | time limit 46, dead 29, victory 25 | move N 42%, move NE 11%, move NW 10%, roll E 9%
