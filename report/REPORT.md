@@ -271,7 +271,7 @@ After applying: rerun all 4 methods (round 3, ~30 min), then check the learned p
 ---
 
 ## 11. Where everything is
-`private/` is never published (checkpoints, logs, third-party material). **Published copy of every round's CSV + JSON
+`private/` is never published (checkpoints, logs, course material). **Published copy of every round's CSV + JSON
 (+ fight-stat text files): `report/data/<round>/`** (e.g. `report/data/round6_4M/ppo/seed0.json`). Scripts behind the
 analysis tables (fight stats, Q check, gamma values, timer ablation, re-test, charts): `implementation/analysis/`.
 

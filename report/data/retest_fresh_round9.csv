@@ -1,0 +1,9 @@
+agent,win_rate,mean_return,boss_hp_left
+checkpoints/ppo_seed3_best.pt,0.96,1.155,1.6
+checkpoints/ppo_seed3_4001792.pt,0.82,0.757,3.24
+checkpoints/ppo_seed4_best.pt,0.94,1.1152,0.96
+checkpoints/ppo_seed4_4001792.pt,0.96,1.4042,0.4
+checkpoints/a2c_seed3_best.pt,0.54,-0.3294,9.64
+checkpoints/a2c_seed3_4000000.pt,0.54,-0.3294,9.64
+checkpoints/a2c_seed4_best.pt,0.2,-0.7957,16.28
+checkpoints/a2c_seed4_4000000.pt,0.04,-0.8951,33.72
