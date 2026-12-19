@@ -13,6 +13,7 @@ gamma 0.997 for PPO and A2C only (3 seeds x 3M): PPO final 4 / 90 / 85 %, A2C fi
 but as a face-tank). DQN / Double DQN were not rerun with 0.997, so the fair 4-method table stays round 6.
 Section 23: final audit (independent reviewer): re-test of every agent on 100 fresh fights (conclusions unchanged),
 timer ablation, reward note, limitations. Data of every round: `report/data/<round>/` (CSV + JSON, no checkpoints).
+Section 24: two more seeds for PPO and A2C (5 runs): PPO 64-96 % on fresh fights (mean 80 %), A2C 0-56 % (mean 26 %).
 
 ---
 
@@ -851,3 +852,33 @@ the heal-spam policies (sec. 17, 18). Not changed (it would change the task); do
 **Not fixed (limitations, sec. 10):** unequal tuning effort (DQN not rerun at gamma 0.997), 3 seeds without
 confidence intervals, no DQN sanity run on a standard task (but the same code learned the older game in round 1),
 no frame stacking although 40 % of attacks have a hidden delay.
+
+---
+
+## 24. Round 9: two more seeds (3, 4) for PPO and A2C, round-6 settings (19 Dec 2026)
+Same settings as round 6 (gamma 0.99, 4M steps, A2C entropy 0.0 and raw advantages, PPO unchanged), seeds 3 and 4,
+PPO and A2C only (DQN / Double DQN stay at 3 seeds: 0 % on all 6 runs). 4 runs in parallel, 16:27-16:52, no errors.
+The `game_py_sha256` in the JSONs is `1d53adf2fae0` instead of `46e82d0e76a0`: only formatting and comments changed in
+`game.py` (the parsed code is identical to the version used for rounds 4-8, checked in sec. 23). Data:
+`report/data/round9_seeds34/`.
+
+**Test results** (100 test fights 200000+ / 100 fresh fights 500000+):
+| Run | PPO best | PPO final | A2C best | A2C final |
+|---|---|---|---|---|
+| Seed 3 | 92 / 96 % | 79 / 82 % | 54 / 54 % | 54 / 54 % |
+| Seed 4 | 97 / 94 % | 94 / 96 % | 22 / 20 % | 5 / 4 % |
+
+**Five runs (seeds 0-4), final checkpoints, fresh fights** (95 % interval = bootstrap of the mean over the 5 runs):
+| Method | Per run | Range | Mean | 95 % interval |
+|---|---|---|---|---|
+| PPO | 86 / 64 / 74 / 82 / 96 % | 64-96 % | **80 %** | 70-90 % |
+| A2C | 56 / 0 / 16 / 54 / 4 % | 0-56 % | **26 %** | 5-47 % |
+| DQN, Double DQN (3 runs) | 0 / 0 / 0 %, 0 / 0 / 0 % | 0 % | 0 % | |
+| Rule-based dodger / random | 80 % / 0 % | | | |
+
+On the usual test fights: PPO 89 / 71 / 87 / 79 / 94 % (mean 84 %, interval 76-91 %), A2C 49 / 0 / 20 / 54 / 5 %
+(mean 26 %).
+
+**Reading:** both new PPO seeds learn (82 and 96 %), so PPO now learns on 5 of 5 seeds at 4M steps; its mean (80 %)
+equals the hand-written dodger on the fresh fights (80 %). A2C stays unstable (0-56 %). The ranking PPO > A2C > DQN
+does not change. Seeds 3-4 were not re-checked with fight statistics or GIFs.
