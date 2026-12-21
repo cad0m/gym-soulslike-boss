@@ -1,0 +1,8 @@
+| ppo_gamma0.997_seed3_4001792 | 0 % | 87.1 s | 79 | 1.3 | 2.0 | 56 | 57.9 | 9.4 | time limit 94, dead 6 | move SW 21%, move E 15%, move NE 10%, move S 8%
+| ppo_gamma0.997_seed2_4001792 | 97 % | 27.3 s | 40 | 0.7 | 1.0 | 99 | 11.0 | 10.5 | victory 97, dead 3 | move NW 19%, move NE 17%, heal 12%, move N 11%
+| a2c_gamma0.997_seed2_4000000 | 74 % | 18.3 s | 92 | 1.6 | 1.4 | 95 | 3.3 | 10.3 | victory 74, dead 26 | move SW 55%, move E 18%, attack 11%, roll E 8%
+| a2c_gamma0.997_seed1_4000000 | 0 % | 8.3 s | 162 | 3.0 | 2.0 | 85 | 0.0 | 7.2 | dead 100 | heal 65%, move NE 18%, attack 17%
+| ppo_seed3_4001792 | 79 % | 25.5 s | 114 | 1.9 | 1.9 | 95 | 8.1 | 11.1 | victory 79, dead 21 | move SW 19%, move W 13%, move N 11%, roll SE 10%
+| ppo_seed4_4001792 | 94 % | 14.8 s | 93 | 1.5 | 1.8 | 100 | 2.7 | 10.2 | victory 94, dead 6 | idle 16%, move SW 16%, move NW 14%, move E 13%
+| a2c_seed3_4000000 | 54 % | 45.4 s | 118 | 2.1 | 1.9 | 88 | 20.1 | 19.6 | victory 54, dead 43, time limit 3 | roll SE 29%, move NW 29%, move S 19%, heal 10%
+| a2c_seed4_4000000 | 5 % | 86.0 s | 85 | 1.4 | 2.0 | 69 | 49.3 | 15.9 | time limit 89, dead 6, victory 5 | heal 33%, move E 25%, move SW 20%, roll NE 6%

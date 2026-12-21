@@ -138,7 +138,8 @@ def train(seed, total_steps, double):
     q_target.load_state_dict(q.state_dict())
     optimizer = torch.optim.Adam(q.parameters(), lr=LR)
     buffer = ReplayBuffer(BUFFER_SIZE)
-    run = RunLog("double_dqn" if double else "dqn", seed, total_steps, DIAGNOSTICS)
+    name = "double_dqn" if double else "dqn"
+    run = RunLog(name if GAMMA == 0.99 else f"{name}_gamma{GAMMA}", seed, total_steps, DIAGNOSTICS)
     policy = greedy(q)
     env = BossFightEnv()
     obs, _ = env.reset(seed=seed)
@@ -176,5 +177,7 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--steps", type=int, default=1_000_000)
     parser.add_argument("--double", action="store_true")
+    parser.add_argument("--gamma", type=float, default=GAMMA)  # results go to <algo>_gamma<value>/ when not 0.99
     args = parser.parse_args()
+    GAMMA = args.gamma
     train(args.seed, args.steps, args.double)

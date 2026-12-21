@@ -16,8 +16,8 @@ Win rate of the final agents on 100 unseen fights (4M training steps, gamma 0.99
 |---|---|---|---|
 | **PPO** | 5 | 64 - 96 % | **80 %** |
 | A2C | 5 | 0 - 56 % | 26 % |
-| DQN | 3 | 0 % | 0 % |
-| Double DQN | 3 | 0 % | 0 % |
+| DQN | 5 | 0 % | 0 % |
+| Double DQN | 5 | 0 % | 0 % |
 | Hand-written dodger | - | - | 80 % |
 | Random | - | - | 0 % |
 

@@ -14,6 +14,8 @@ but as a face-tank). DQN / Double DQN were not rerun with 0.997, so the fair 4-m
 Section 23: final audit (independent reviewer): re-test of every agent on 100 fresh fights (conclusions unchanged),
 timer ablation, reward note, limitations. Data of every round: `report/data/<round>/` (CSV + JSON, no checkpoints).
 Section 24: two more seeds for PPO and A2C (5 runs): PPO 64-96 % on fresh fights (mean 80 %), A2C 0-56 % (mean 26 %).
+Section 25: round 10, 5 seeds for every method at gamma 0.99 (DQN / Double DQN 0 % on all 10 runs) and all 4 methods at
+gamma 0.997 (PPO mean 74 %, A2C 28 %, DQN / Double DQN 0 %): same ranking, gamma 0.997 does not raise the means.
 
 ---
 
@@ -33,6 +35,8 @@ Section 24: two more seeds for PPO and A2C (5 runs): PPO 64-96 % on fresh fights
     scale changes its style, not its results (sec. 20).
 12. gamma 0.997 (PPO and A2C only, 3M): PPO 4 / 90 / 85 %, A2C 43 / 37 / 44 % as a face-tank (sec. 21-22).
 13. Audit: same conclusions on 100 fresh fights; the best PPO seems to keep its distance more than it times rolls (sec. 23).
+14. Five seeds for every method, at gamma 0.99 and 0.997: PPO 80 % / 74 %, A2C 26 % / 28 %, DQN and Double DQN 0 % at
+    both (fresh fights, means of final checkpoints). One PPO gamma 0.997 seed only survives to the time limit (sec. 24-25).
 
 ---
 
@@ -45,8 +49,8 @@ Section 24: two more seeds for PPO and A2C (5 runs): PPO 64-96 % on fresh fights
 | Time penalty | 0 in rounds 1-3, 0.001 from round 4 (sec. 14-16) |
 | Hidden difficulty | 40 % of boss attacks are delayed by 0.1-0.5 s after the telegraph (not in the observation) |
 | Methods | DQN, Double DQN (`dqn.py --double`), PPO (`ppo.py`), A2C (`a2c.py`), from scratch in PyTorch |
-| Budget | seeds 0, 1, 2; 1M env steps per run in rounds 1-4, 3M in rounds 5 and 8, 4M in rounds 6-7 |
-| Gamma | 0.99 for every method, except round 8 (0.997, PPO and A2C only) |
+| Budget | seeds 0, 1, 2 (0-4 in rounds 9-10); 1M env steps per run in rounds 1-4, 3M in rounds 5 and 8, 4M in rounds 6-7 and 9-10 |
+| Gamma | 0.99 for every method, except round 8 (0.997, PPO and A2C only) and round 10 part 2 (0.997, all 4 methods) |
 | Evaluation during training | every 25k steps, 20 fixed fights (seeds 100000-100019), greedy actions |
 | Final test | best and final checkpoint on 100 fights never used for training (seeds 200000-200099). These fights were also used for game balancing and the gamma analysis, so every agent was re-tested on 100 fresh fights (seeds 500000+, sec. 23) |
 | Baselines | random agent, rule-based agent (rolls just before the hit lands, reads the timer) |
@@ -250,11 +254,11 @@ After applying: rerun all 4 methods (round 3, ~30 min), then check the learned p
 ---
 
 ## 10. Limitations to state honestly
-- 3 seeds per method: show every seed; do not claim "PPO wins 98 %" (that is one best checkpoint of one seed). No
-  confidence intervals: 3 seeds are too few for them; report per-seed numbers and the range.
+- 5 seeds per method (rounds 9-10; 3 before): show every seed; do not claim "PPO wins 98 %" (that is one best
+  checkpoint of one seed). The bootstrap intervals over 5 runs are wide (sec. 24-25).
 - Only scripted exploits were tested in section 8.
 - **Unequal effort:** the game was rebalanced in rounds that ran only PPO / A2C (rounds 3-5); A2C got three settings
-  (rounds 6, 7, 8) and PPO / A2C got gamma 0.997, while DQN / Double DQN got one standard setting (round 6). Say
+  (rounds 6, 7, 8), while DQN / Double DQN got one standard setting, tried at gamma 0.99 and 0.997 (rounds 6, 10). Say
   "DQN with standard settings", not "DQN cannot learn this game". The same DQN code learned the older game (round 1:
   best checkpoints 83 / 59 / 77 %, Double DQN 98 / 54 / 71 %), so its failure is not a code bug.
 - The test fights (200000+) were also used for game balancing (sec. 8, 14, 15) and the gamma analysis (sec. 21):
@@ -281,7 +285,7 @@ analysis tables (fight stats, Q check, gamma values, timer ablation, re-test, ch
 | Round 2 data | `private/results_round2_2026-12-19/` (also in `implementation/results/` until round 3) |
 | Old hidden-timer runs and smoke test | `private/old_results_2026-12-19/` |
 | Learning curves | `report/figures/round1_learning_curves.png`, `report/figures/round2_learning_curves.png` |
-| GIFs | Published (320x180, every 2nd frame of the originals): `report/figures/` `rule_based_dodger.gif`, `a2c_old_game_face_tank_exploit.gif`, `a2c_hides_until_time_limit.gif`, `ppo_dodges_and_wins.gif`, `double_dqn_dies_fast.gif`, `a2c_tank_heal_spam.gif`, `a2c_gamma0997_corner_face_tank.gif`, `ppo_gamma0997_best_dodger.gif`. All original GIFs (full size, every round) are archived, not published: `private/figures_archive_2026-12-19/` |
+| GIFs | Published (320x180, every 2nd frame of the originals): `report/figures/` `rule_based_dodger.gif`, `a2c_old_game_face_tank_exploit.gif`, `a2c_hides_until_time_limit.gif`, `ppo_dodges_and_wins.gif`, `double_dqn_dies_fast.gif`, `a2c_tank_heal_spam.gif`, `a2c_gamma0997_corner_face_tank.gif`, `ppo_gamma0997_best_dodger.gif`, `ppo_gamma0997_seed3_runs_out_the_clock.gif` (round 10, every 6th frame). All original GIFs (full size, every round) are archived, not published: `private/figures_archive_2026-12-19/` |
 | Hyperparameters | the `settings` of every run's JSON (`report/data/<round>/<algo>/seed<k>.json`) |
 | Balance study (reproduces section 8) | `python implementation/balance.py` |
 | Diagnostics columns (CSV) | DQN: `td_loss, q_mean, q_max, target_mean, grad_norm`, `q_pred` (predicted Q), `real_return` (discounted return obtained), `top_action_share`; PPO: `policy_loss, value_loss, entropy, approx_kl, clip_fraction, grad_norm`; A2C: `policy_loss, value_loss, entropy, grad_norm, adv_abs_mean` |
@@ -294,6 +298,8 @@ analysis tables (fight stats, Q check, gamma values, timer ablation, re-test, ch
 | Round 6 (all 4 methods, 4M steps) data + fight stats (`fs_*.txt`) | `private/results_round6_4M_2026-12-19/` |
 | Round 7 (A2C, normalized advantages + entropy 0.01) data + fight stats | `private/results_round7_a2c_2026-12-19/` |
 | Round 8 (PPO + A2C, gamma 0.997, 3M) data + fight stats (`fs_g_*.txt`, old runs at 3M: `fs_old3M.txt`) | `private/results_round8_gamma0997_2026-12-19/` |
+| Round 9 (PPO + A2C seeds 3-4) data | `private/results_round9_seeds34_2026-12-19/` |
+| Round 10 (DQN / Double DQN seeds 3-4, all 4 methods at gamma 0.997) data, checkpoints, logs, re-test, fight stats | `private/results_round10_2026-12-19/` |
 
 ---
 
@@ -882,3 +888,58 @@ On the usual test fights: PPO 89 / 71 / 87 / 79 / 94 % (mean 84 %, interval 76-9
 **Reading:** both new PPO seeds learn (82 and 96 %), so PPO now learns on 5 of 5 seeds at 4M steps; its mean (80 %)
 equals the hand-written dodger on the fresh fights (80 %). A2C stays unstable (0-56 %). The ranking PPO > A2C > DQN
 does not change. Seeds 3-4 were not re-checked with fight statistics or GIFs.
+
+---
+
+## 25. Round 10: 5 seeds for every method, and gamma 0.997 for all 4 methods (19 Dec 2026)
+Two parts, same 4M steps and seeds 0-4, time penalty 0.001, game hash `1d53adf2fae0` (same parsed code as rounds 4-9,
+sec. 23). 24 runs, 12 in parallel, 17:27-21:45, no errors.
+1. DQN and Double DQN seeds 3-4 at gamma 0.99, so every method now has 5 runs at gamma 0.99 (with rounds 6 and 9).
+2. All 4 methods at gamma 0.997, seeds 0-4 (`dqn.py --gamma 0.997`, `ppo.py --gamma 0.997`, `a2c.py --gamma 0.997`).
+   Only gamma changes: A2C uses the round-6 settings (entropy 0.0, raw advantages), **unlike round 8** (round-7
+   settings, 3M), so round 8 and round 10 A2C are different experiments.
+
+Data: `report/data/round10_5seeds/` (CSV + JSON of the 24 new runs, re-test file, fight stats `fs_round10.txt`).
+
+**Final checkpoints, 100 fresh fights (500000+)** (95 % interval = bootstrap of the mean over the 5 runs):
+| Method | gamma 0.99, per run | Mean (95 % interval) | gamma 0.997, per run | Mean (95 % interval) |
+|---|---|---|---|---|
+| PPO | 86 / 64 / 74 / 82 / 96 % | **80 %** (70-90) | 89 / 91 / 98 / 0 / 93 % | **74 %** (37-95) |
+| A2C | 56 / 0 / 16 / 54 / 4 % | **26 %** (5-47) | 21 / 1 / 85 / 0 / 34 % | **28 %** (5-58) |
+| DQN | 0 / 0 / 0 / 0 / 0 % | 0 % | 0 / 0 / 0 / 0 / 0 % | 0 % |
+| Double DQN | 0 / 0 / 0 / 0 / 0 % | 0 % | 0 / 0 / 0 / 0 / 0 % | 0 % |
+| Rule-based / random | 80 % / 0 % | | | |
+
+On the usual test fights (200000+), gamma 0.997 finals: PPO 88 / 93 / 97 / 0 / 97 % (mean 75 %), A2C 13 / 0 / 74 / 0 /
+21 % (mean 22 %), DQN and Double DQN 0 % on all 10 runs. Best checkpoints (picked on the eval fights) on fresh fights:
+DQN gamma 0.99 seeds 3-4: 7 / 12 %, Double DQN 0 / 14 %; gamma 0.997: DQN 0 / 8 / 0 / 0 / 0 %, Double DQN
+0 / 1 / 4 / 5 / 0 %. No DQN run of either gamma holds any wins at the end of training.
+
+![5-seed learning curves](figures/round10_5seeds_learning_curves.png)
+
+`report/figures/round10_5seeds_learning_curves.png` (`analysis/plot_seeds.py`): mean of 5 seeds, band = min-max.
+
+**Fight statistics** (100 test fights, final checkpoints; `fs_round10.txt`):
+| Agent | Win | Fight length | Damage taken | Flasks | Rolls | Attacks | How it plays |
+|---|---|---|---|---|---|---|---|
+| PPO gamma 0.997 seed 3 | 0 % | 87 s | 79 | 2.0 | 58 | 9 | dodges and survives, rarely attacks: 94 time limits |
+| PPO gamma 0.997 seed 2 | 97 % | 27 s | 40 | 1.0 | 11 | 10 | dodges and wins |
+| A2C gamma 0.997 seed 2 | 74 % | 18 s | 92 | 1.4 | 3 | 10 | face-tank with flasks (almost no rolls) |
+| A2C gamma 0.997 seed 1 | 0 % | 8 s | 162 | 2.0 | 0 | 7 | heal spam (65 % of actions), dies fast |
+| PPO gamma 0.99 seed 3 / 4 | 79 / 94 % | 26 / 15 s | 114 / 93 | 1.9 / 1.8 | 8 / 3 | 11 / 10 | wins (round 9 runs) |
+| A2C gamma 0.99 seed 3 / 4 | 54 / 5 % | 45 / 86 s | 118 / 85 | 1.9 / 2.0 | 20 / 49 | 20 / 16 | trades hits / hides to the time limit (round 9 runs) |
+
+New GIF: `report/figures/ppo_gamma0997_seed3_runs_out_the_clock.gif` (PPO gamma 0.997 seed 3, fight 100000, time limit
+with full HP and the boss near half HP; 320x180, every 6th frame).
+
+**Reading:**
+- **DQN and Double DQN: 0 % on all 20 runs** (5 seeds x 2 gammas, final checkpoints). A longer horizon does not fix
+  them, which fits the diagnosis of sec. 19 (action gap smaller than the Q error); it is not only a gamma problem.
+- **PPO: gamma 0.997 does not raise the mean** (74 % vs 80 %, intervals overlap). 4 of 5 seeds are better than any
+  gamma 0.99 seed (89-98 %), but seed 3 never wins (eval win rate 0 % for the whole run): it learned to dodge and
+  survive to the time limit. Round 8 also had one PPO gamma 0.997 seed fail (seed 0, 4 % at 3M). So gamma 0.997 gives
+  higher peaks but a new failure mode; gamma 0.99 is more reliable (5 of 5 seeds learn).
+- **A2C: gamma alone changes nothing** (28 % vs 26 %). One seed (seed 2) reaches 85 %, but by face-tanking, not by
+  dodging. Round 8's better A2C (all 3 seeds 37-44 %) came from gamma 0.997 *plus* the round-7 settings.
+- **Ranking unchanged at both gammas: PPO > A2C > DQN = Double DQN.** gamma 0.99 stays the main table.
+- 5 runs per cell give wide intervals: differences under ~20 points between gammas are not meaningful here.
