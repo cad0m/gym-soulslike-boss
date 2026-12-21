@@ -55,7 +55,6 @@ FONT_BOSS = pygame.font.SysFont("liberationserif,dejavuserif,notoserif,timesnewr
 FONT_UI = pygame.font.SysFont("ubuntu,notosans,dejavusans,segoeui,arial,sans", 17, bold=True)
 FONT_SMALL = pygame.font.SysFont("ubuntumono,dejavusansmono,liberationmono,consolas,monospace", 15)
 
-LUNGE_LENGTH = g.LUNGE_SPEED * g.BOSS_ATTACK_FRAMES * g.DT  # how far a lunge travels
 WHITE = (255, 255, 255)
 DUST = [(120, 118, 128), (96, 94, 106), (140, 136, 140)]
 VIGNETTE_RED = art.make_vignette((150, 10, 24), 1.4)
@@ -138,6 +137,34 @@ def arc_band(cx, cy, start, end, r_out, r_in, taper=False):
     return outer + inner
 
 
+def dashed(surf, points, color, width, offset, dash=14):
+    """Closed outline drawn as dashes that crawl along it (offset in pixels): the "still tracking" look."""
+    walked = offset % (2 * dash)
+    for (x0, y0), (x1, y1) in zip(points, points[1:] + points[:1]):
+        length = math.hypot(x1 - x0, y1 - y0)
+        t = 0.0
+        while t < length:
+            step = min(dash - walked % dash, length - t)
+            if int(walked // dash) % 2 == 0:
+                a = t / length
+                b = (t + step) / length
+                start = (x0 + (x1 - x0) * a, y0 + (y1 - y0) * a)
+                pygame.draw.line(surf, color, start, (x0 + (x1 - x0) * b, y0 + (y1 - y0) * b), width)
+            t += step
+            walked += step
+
+
+def star4(surf, x, y, size, color):
+    """A four-point sparkle (the release glint)."""
+    thin = size * 0.22
+    points = []
+    for i in range(8):
+        r = size if i % 2 == 0 else thin
+        angle = math.pi / 4 * i
+        points.append((x + math.cos(angle) * r, y + math.sin(angle) * r))
+    fill_poly(surf, points, color)
+
+
 def text(surf, msg, font, color, center):
     img = font.render(msg, True, color)
     surf.blit(img, img.get_rect(center=center))
@@ -174,6 +201,9 @@ class Renderer:
         self.walk = 0.0
         self.moving = False
         self.boss_angle = math.pi
+        self.weapon_head = (0.0, 0.0)
+        self.glint = 0  # frames left of the release glint
+        self.double_shown = False  # the "x2" line is shown once per stagger
         self.phase2_time = 0
         self.end_time = 0
 
@@ -235,9 +265,35 @@ class Renderer:
             self.freeze = max(self.freeze, 6)
             self.red = 1.0
 
-        if s.flasks < p.flasks:
+        if s.flasks < p.flasks:  # opens the jug: a few drops while drinking
+            self.burst(s.px, s.py - 10, 6, 60, 30, 3, [art.OIL, art.OIL_LIGHT], buoyancy=-60)
+        if s.hp > p.hp:  # the drink is finished
             self.burst(s.px, s.py, 30, 110, 50, 4, [(150, 255, 170), (255, 232, 150), WHITE], buoyancy=-260)
             self.heal_glow = 1.0
+            self.callout(config.DRINK_DONE, s.px, s.py - 50, (170, 255, 180), FONT_AR_SMALL, 50)
+        if p.drink > 0 and s.drink == 0 and s.hp < p.hp:  # hit while drinking: the jug spills
+            self.oil.append([s.px, s.py, 30, 300, 300])
+            self.burst(s.px, s.py, 24, 260, 30, 5, [art.OIL, art.OIL_LIGHT, art.OIL_DARK])
+            self.callout(config.DRINK_SPILLED, s.px, s.py - 50, art.OIL_LIGHT)
+        if p.boss_state == "idle" and s.boss_state == "wind" and s.drink > 0:
+            self.callout(config.DRINK_PUNISH, s.bx, s.by - 110, (255, 120, 110))
+
+        broke = p.boss_state == "release" and s.boss_state == "stagger"
+        if broke or s.poise > p.poise:  # perfect dodge: his poise cracks, and breaks on the last crack
+            self.callout(config.PERFECT, s.px, s.py - 60, art.GOLD, FONT_AR_ANNOUNCE, 40)
+            count = 28 if broke else 14
+            for i in range(count):
+                angle = i / count * 2 * math.pi
+                self.burst(s.px + math.cos(angle) * 20, s.py + math.sin(angle) * 20, 1, 380, 26, 4, [art.GOLD, WHITE],
+                           direction=angle, spread=0.05)
+            self.freeze = max(self.freeze, 8 if broke else 4)
+            if broke:
+                self.double_shown = False
+        if s.boss_state == "stagger" and p.boss_timer > g.STAGGER_FRAMES - 20 >= s.boss_timer:  # after "perfect" fades
+            self.callout(config.STAGGER, s.bx, s.by - 90, (190, 220, 255))
+        if s.boss_hp < p.boss_hp and p.boss_state == "stagger" and not self.double_shown:
+            self.callout(config.DOUBLE, s.bx, s.by - 60, art.GOLD, FONT_AR_ANNOUNCE, 45)
+            self.double_shown = True
 
         if s.roll > 0 and p.roll == 0:
             back = math.atan2(-s.ry, -s.rx)
@@ -247,12 +303,15 @@ class Renderer:
             else:
                 self.burst(s.px - s.rx * 10, s.py - s.ry * 10, 10, 160, 22, 6, DUST, direction=back, spread=0.9)
 
-        if p.boss_state == "wind" and s.boss_state == "attack":
-            if s.boss_kind == "slam":
-                self.callout(config.SLAM, s.bx, s.by - 80, WHITE, FONT_AR_TITLE, 45)
-                self.burst(s.bx, s.by, 46, 520, 34, 7, DUST)
-                self.burst(s.bx, s.by, 20, 380, 40, 4, [art.EMBER, art.EMBER_HOT], buoyancy=-120)
-                self.decals.append([s.bx, s.by, 78, 240, 240])
+        if p.boss_state == "wind" and s.boss_state == "release":
+            self.glint = 10
+
+        if p.boss_state == "release" and s.boss_state in ("attack", "stagger"):
+            if s.boss_kind == "slam":  # lands on the locked spot (the boss, or his thrown sfenj)
+                self.callout(config.SLAM, s.tx, s.ty - 80, WHITE, FONT_AR_TITLE, 45)
+                self.burst(s.tx, s.ty, 46, 520, 34, 7, DUST)
+                self.burst(s.tx, s.ty, 20, 380, 40, 4, [art.EMBER, art.EMBER_HOT], buoyancy=-120)
+                self.decals.append([s.tx, s.ty, 78, 240, 240])
                 self.shake = max(self.shake, 15)
                 self.flash = max(self.flash, 0.35)
             if s.boss_kind == "sweep":
@@ -274,16 +333,23 @@ class Renderer:
                 self.burst(s.bx, s.by, 18, 300, 26, 7, DUST, direction=back, spread=0.7)
                 self.shake = max(self.shake, 5)
 
+        if p.boss_state == "idle" and s.boss_state == "wind" and s.boss_kind == "slam" and not s.string_left:
+            self.callout(config.SLAM_TELL, s.bx, s.by - 80, (255, 200, 150))
         if p.boss_state == "idle" and s.boss_state == "wind" and s.boss_kind == "sweep":
             self.callout(config.SWEEP, s.bx, s.by - 80, (255, 220, 200))
-        if s.boss_state == "wind" and s.boss_kind == "lunge" and p.boss_timer >= g.LUNGE_LOCK > s.boss_timer:
-            self.callout(config.LUNGE_LOCK, s.bx, s.by - 80, (255, 120, 110))
-        if p.boss_state == "attack" and s.boss_state == "idle" and not s.result:
-            if s.boss_timer_total == g.COMBO_GAP:
-                self.callout(config.COMBO, s.bx, s.by - 80, (255, 90, 60))
-            else:
-                self.callout(config.RECOVER, s.bx + 40, s.by - 60, (190, 220, 255), FONT_AR_SMALL, 50)
-                self.burst(s.bx + 30, s.by - 40, 1, 20, 40, 5, [(150, 200, 255)], buoyancy=200)  # sweat drop
+        if p.boss_state == "idle" and s.boss_state == "wind" and s.boss_kind == "lunge":
+            self.callout(config.LUNGE, s.bx, s.by - 80, (255, 120, 110))
+        if p.boss_state == "attack" and s.boss_state == "idle" and s.boss_timer_total > g.COMBO_GAP and not s.result:
+            self.callout(config.RECOVER, s.bx + 40, s.by - 60, (190, 220, 255), FONT_AR_SMALL, 50)
+            self.burst(s.bx + 30, s.by - 40, 1, 20, 40, 5, [(150, 200, 255)], buoyancy=200)  # sweat drop
+
+        if p.boss_state == "idle" and s.boss_state == "wind" and s.string_left == g.STRING_LENGTH:
+            self.callout(config.STRING, s.bx, s.by - 120, art.EMBER_HOT, FONT_AR_ANNOUNCE, 70)
+        if s.roared and not p.roared and not s.result:  # the roar: a shockwave ring (it does no damage)
+            for i in range(40):
+                angle = i / 40 * 2 * math.pi
+                self.burst(s.bx, s.by, 1, 520, 40, 6, [art.EMBER, art.EMBER_HOT, WHITE], direction=angle, spread=0.04)
+            self.shake = max(self.shake, 12)
 
         if g.phase(p) == 1 and g.phase(s) == 2 and not s.result:
             self.announce(config.PHASE2, art.EMBER_HOT)
@@ -383,7 +449,7 @@ class Renderer:
         for x, y in art.TORCHES:
             if self.rng.random() < 0.06:
                 self.burst(x, y, 1, 30, 50, 2.5, [art.EMBER_HOT, art.EMBER], buoyancy=-200)
-        if s.boss_state == "attack" and s.boss_kind == "lunge":
+        if s.boss_state in ("release", "attack") and s.boss_kind == "lunge":
             self.burst(s.bx - s.ax * 30, s.by - s.ay * 30, 2, 90, 22, 6, DUST)
 
         # HP bars: the pale part waits a moment, then drains (like in Souls games)
@@ -399,6 +465,8 @@ class Renderer:
             self.boss_lag = max(s.boss_hp, self.boss_lag - 0.5)
         if self.damage_timer > 0:
             self.damage_timer -= 1
+        if self.glint > 0:
+            self.glint -= 1
         self.heal_glow *= 0.95
 
     # ---------- main entry ----------
@@ -460,7 +528,8 @@ class Renderer:
                 if art.SLIDE:
                     ghost_tint = (90, 70, 0)
                 self.ghosts.append([tinted(knight_img, ghost_tint), s.px, s.py, 12, 12])
-            if s.boss_state == "attack" and s.boss_kind == "lunge" and boss_img is not None:
+            dashing = s.boss_state == "release" and (s.boss_kind != "slam" or g.slam_leaps(s))
+            if (dashing or (s.boss_state == "attack" and s.boss_kind == "lunge")) and boss_img is not None:
                 self.ghosts.append([tinted(boss_img, (60, 10, 0)), s.bx, s.by, 14, 14])
 
         self.draw_effects(s)
@@ -511,17 +580,14 @@ class Renderer:
     # ---------- world ----------
     def turn_boss(self, s, steps):
         """The boss turns smoothly towards where it looks (visual only)."""
-        if s.boss_kind in ("sweep", "lunge") and s.boss_state == "attack":
-            self.boss_angle = math.atan2(s.ay, s.ax)
+        if s.boss_state == "stagger":
             return
-        if s.boss_kind == "sweep" and s.boss_state == "wind":
-            self.boss_angle = math.atan2(s.ay, s.ax)
+        if s.boss_kind in ("sweep", "lunge") and s.boss_state in ("wind", "release", "attack"):
+            self.boss_angle = math.atan2(s.ay, s.ax)  # faces the target, which follows the player until the release
             return
-        if s.boss_kind == "slam" and s.boss_state == "attack":
+        if s.boss_kind == "slam" and s.boss_state in ("release", "attack"):
             return
         target = math.atan2(s.py - s.by, s.px - s.bx)
-        if s.boss_kind == "lunge" and s.boss_state == "wind":
-            target = math.atan2(s.ty - s.by, s.tx - s.bx)
         diff = (target - self.boss_angle + math.pi) % (2 * math.pi) - math.pi
         max_turn = 0.09 * steps
         self.boss_angle += max(-max_turn, min(max_turn, diff))
@@ -533,62 +599,62 @@ class Renderer:
             fill_circle(self.world, x, y, 6.5 + flicker, (*art.EMBER, 230))
             fill_circle(self.world, x, y, 3.5 + flicker * 0.5, (255, 238, 190, 255))
 
-    def draw_telegraph(self, s):
-        world = self.world
-        progress = boss_progress(s)
-        if s.boss_state != "wind" or s.result:
-            return
-        danger = art.DANGER
-        edge = (*art.DANGER, 235)
-        if s.boss_timer < 8 and s.frame % 4 < 2:
-            edge = (255, 235, 225, 255)  # flashes white just before the hit
-
+    def danger_shape(self, s, scale, r_slam=None):
+        """Outline of the hitbox of the current attack (scale 1), drawn where the hit will be.
+        It uses the same helpers as game.in_hitbox, so the drawing is the hitbox. Smaller scales show progress."""
         if s.boss_kind == "slam":
-            fill_circle(world, s.bx, s.by, g.SLAM_RADIUS, (*danger, 34))
-            fill_circle(world, s.bx, s.by, g.SLAM_RADIUS * smooth(progress), (*danger, 60))
-            ring(world, s.bx, s.by, g.SLAM_RADIUS, 3, edge)
-
+            r = (r_slam or g.SLAM_RADIUS) * scale
+            return [(s.tx + math.cos(i * math.pi / 24) * r, s.ty + math.sin(i * math.pi / 24) * r) for i in range(48)]
         if s.boss_kind == "sweep":
+            ex, ey = g.release_end(s)  # where he will stand after his slide
             aim = math.atan2(s.ay, s.ax)
             half = g.SWEEP_HALF_ANGLE
-            cone = arc_band(s.bx, s.by, aim - half, aim + half, g.SWEEP_RANGE, 0)
-            fill_poly(world, cone, (*danger, 34))
-            inner = arc_band(s.bx, s.by, aim - half, aim + half, g.SWEEP_RANGE * smooth(progress), 0)
+            r_out = g.SWEEP_INNER + 1 + (g.SWEEP_RANGE - g.SWEEP_INNER - 1) * scale
+            return arc_band(ex, ey, aim - half, aim + half, r_out, g.SWEEP_INNER)
+        x, y = g.release_start(s)
+        reach = math.hypot(s.tx - x, s.ty - y) + g.LUNGE_OVERSHOOT
+        far = -g.LUNGE_BACK + (reach + g.LUNGE_BACK) * scale
+        r = g.LUNGE_HIT_RADIUS
+        corners = [(-g.LUNGE_BACK, r), (far, r), (far, -r), (-g.LUNGE_BACK, -r)]
+        return [local(x, y, s.ax, s.ay, cx, cy) for cx, cy in corners]
+
+    def draw_telegraph(self, s):
+        """Tell: thin crawling orange dashes, the shape follows the player (don't roll yet).
+        Release: thick solid red, locked; the red fill reaches the edge on the hit; white flash when it locks."""
+        if s.boss_state not in ("wind", "release") or s.result:
+            return
+        world = self.world
+        progress = boss_progress(s)
+        outline = self.danger_shape(s, 1.0)
+        if s.boss_state == "wind":
+            fill_poly(world, outline, (*art.TRACKING, 22))
             if progress > 0.05:
-                fill_poly(world, inner, (*danger, 60))
-            gfx.aapolygon(world, cone, edge)
-            pygame.draw.lines(world, edge[:3], True, cone, 2)
+                fill_poly(world, self.danger_shape(s, smooth(progress)), (*art.TRACKING, 30))  # the tell filling up
+            dashed(world, outline, art.TRACKING, 3, s.frame * 0.8)
+            if s.boss_kind == "slam":  # the sfenj ring: a hole in the middle
+                dashed(world, self.danger_shape(s, 1.0, 34), art.TRACKING, 2, -s.frame * 0.8, dash=10)
+        else:
+            fill_poly(world, outline, (*art.DANGER, 45))
+            if progress > 0.05:
+                fill_poly(world, self.danger_shape(s, progress), (*art.DANGER, 70))
+            edge = art.DANGER
+            if s.boss_timer_total - s.boss_timer < 4:
+                edge = (255, 245, 235)  # it just locked
+            pygame.draw.lines(world, edge, True, outline, 5)
+            if s.boss_kind == "slam":
+                pygame.draw.lines(world, edge, True, self.danger_shape(s, 1.0, 34), 3)
 
         if s.boss_kind == "lunge":
-            fx, fy = g.unit(s.tx - s.bx, s.ty - s.by)
-            r = g.LUNGE_HIT_RADIUS
-            color = art.TRACKING
-            alpha = 40
-            if s.boss_timer < g.LUNGE_LOCK:
-                color = danger
-                alpha = 70
-            corridor = [local(s.bx, s.by, fx, fy, 0, r), local(s.bx, s.by, fx, fy, 0, -r)]
-            for i in range(13):  # rounded end
-                angle = -math.pi / 2 + math.pi * i / 12
-                corridor.append(local(s.bx, s.by, fx, fy, LUNGE_LENGTH + math.cos(angle) * r, math.sin(angle) * r))
-            fill_poly(world, corridor, (*color, alpha))
-            line_color = edge
-            if s.boss_timer >= g.LUNGE_LOCK:
-                line_color = (*color, 235)
-            for side in (-1, 1):
-                start = local(s.bx, s.by, fx, fy, 0, r * side)
-                end = local(s.bx, s.by, fx, fy, LUNGE_LENGTH, r * side)
-                pygame.draw.line(world, line_color[:3], start, end, 3)
+            color = art.TRACKING if s.boss_state == "wind" else art.DANGER
+            x0, y0 = g.release_start(s)
+            reach = math.hypot(s.tx - x0, s.ty - y0) + g.LUNGE_OVERSHOOT
             offset = (s.frame * 3) % 46
-            for k in range(4):
+            for k in range(int(reach // 46)):
                 x = 56 + k * 46 + offset
-                if x > LUNGE_LENGTH - 10:
+                if x > reach - 20:
                     continue
                 chevron = [(x, -20), (x + 15, 0), (x, 20), (x - 8, 20), (x + 7, 0), (x - 8, -20)]
-                points = []
-                for cx, cy in chevron:
-                    points.append(local(s.bx, s.by, fx, fy, cx, cy))
-                fill_poly(world, points, (*color, 170))
+                fill_poly(world, [local(x0, y0, s.ax, s.ay, cx, cy) for cx, cy in chevron], (*color, 170))
 
     def draw_boss(self, s):
         if s.result == "victory":
@@ -603,8 +669,10 @@ class Renderer:
         hammer_angle = 0.6  # radians, positive = towards the boss's right side
         hammer_scale = 1.0
         hammer_behind = False
-        if s.boss_state == "wind":
+        if s.boss_state in ("wind", "release"):
             e = smooth(progress)
+            if s.boss_state == "release":
+                e = 1.0  # fully wound up and committed
             if s.boss_kind == "slam":  # lift the hammer high (bigger = closer to the camera)
                 hammer_angle = 0.6 + 2.3 * e
                 hammer_scale = 1 + 0.45 * e
@@ -632,6 +700,10 @@ class Renderer:
 
         cx = s.bx + fx * lean
         cy = s.by + fy * lean
+        if s.boss_state == "release" and s.boss_kind == "slam" and g.slam_leaps(s):
+            lift = math.sin(math.pi * progress)  # in the air: bigger and higher, his shadow stays on the ground
+            scale *= 1 + 0.35 * lift
+            cy -= 40 * lift
         body = art.BOSS
         if g.phase(s) == 2:
             body = art.BOSS_PHASE2
@@ -641,8 +713,16 @@ class Renderer:
             hammer = tinted(hammer, (150, 150, 150))
         elif s.boss_state == "wind":
             body = tinted(body, (int(80 * progress), int(28 * progress), 0))
+        elif s.boss_state == "release":
+            body = tinted(body, (110, 40, 0))
+        elif s.boss_state == "stagger":  # dizzy: pale blue, swaying
+            body = tinted(body, (40, 70, 120))
+            cx += math.sin(s.frame * 0.25) * 4
 
         hand_x, hand_y = local(cx, cy, fx, fy, art.BOSS_HAND[0] * scale, art.BOSS_HAND[1] * scale)
+        weapon_angle = self.boss_angle + hammer_angle
+        reach = art.WEAPON_HEAD * hammer_scale
+        self.weapon_head = (hand_x + math.cos(weapon_angle) * reach, hand_y + math.sin(weapon_angle) * reach)
         if hammer_behind:
             blit_rotated(world, hammer, hand_x, hand_y, self.boss_angle + hammer_angle, hammer_scale)
         rotated = blit_rotated(world, body, cx, cy, self.boss_angle, scale)
@@ -681,6 +761,24 @@ class Renderer:
         if s.result:
             return
 
+        if s.boss_state == "stagger":  # three sfenj circle his head
+            for i in range(3):
+                angle = s.frame * 0.12 + i * 2 * math.pi / 3
+                x = s.bx + math.cos(angle) * 30
+                y = s.by - 20 + math.sin(angle) * 12
+                if art.SFENJ is not None:
+                    blit_rotated(world, art.SFENJ, x, y, angle, 1.3)
+                else:
+                    ring(world, x, y, 8, 3, art.GOLD)
+
+        if s.drink > 0:  # the jug is up: a green ring fills until the heal lands
+            done = 1 - s.drink / g.DRINK_FRAMES
+            ring(world, s.px, s.py, 30, 3, (60, 70, 60, 160))
+            points = [(s.px + math.cos(-math.pi / 2 + 2 * math.pi * done * i / 24) * 30,
+                       s.py + math.sin(-math.pi / 2 + 2 * math.pi * done * i / 24) * 30) for i in range(25)]
+            pygame.draw.lines(world, (130, 255, 150), False, points, 4)
+            world.blit(art.FLASK_FULL, art.FLASK_FULL.get_rect(center=(round(s.px), round(s.py) - 34)))
+
         # player spin slash: a wave that grows to the attack range, then a ring at the hit
         if s.attack > 0:
             elapsed = g.ATTACK_FRAMES - s.attack
@@ -695,20 +793,36 @@ class Renderer:
                 fill_circle(world, s.px, s.py, g.ATTACK_RANGE, (255, 248, 225, int(40 * fade)))
                 ring(world, s.px, s.py, g.ATTACK_RANGE, 3, (255, 248, 225, int(235 * fade)))
 
+        if self.glint > 0 and s.boss_state == "release":  # the release glint on the weapon
+            t = self.glint / 10
+            x, y = self.weapon_head
+            star4(world, x, y, 8 + 22 * t, (255, 255, 255, int(255 * min(1.0, t * 2))))
+
+        if s.boss_state == "release" and s.boss_kind == "slam" and not g.slam_leaps(s):  # the thrown hot sfenj
+            t = boss_progress(s)
+            x = s.sx + (s.tx - s.sx) * t
+            y = s.sy + (s.ty - s.sy) * t
+            height = 140 * math.sin(math.pi * t)
+            fill_circle(world, x, y, 11 - 4 * math.sin(math.pi * t), (0, 0, 0, 100))  # its shadow on the ground
+            if art.SFENJ is not None:
+                blit_rotated(world, art.SFENJ, x, y - height, s.frame * 0.5, 2.5)
+            else:
+                ring(world, x, y - height, 18, 6, art.EMBER)
+
         if s.boss_state == "attack":
             t = boss_progress(s)
             fade = 1 - t
             if s.boss_kind == "slam":
                 radius = g.SLAM_RADIUS * (0.7 + 0.45 * ease_out(t))
-                ring(world, s.bx, s.by, radius, 7, (255, 210, 140, int(240 * fade)))
-                ring(world, s.bx, s.by, radius * 0.75, 3, (255, 150, 80, int(160 * fade)))
+                ring(world, s.tx, s.ty, radius, 7, (255, 210, 140, int(240 * fade)))
+                ring(world, s.tx, s.ty, radius * 0.75, 3, (255, 150, 80, int(160 * fade)))
             if s.boss_kind == "sweep":
                 aim = math.atan2(s.ay, s.ax)
                 swing = ease_out(min(1.0, t * 1.8))
                 start = aim + g.SWEEP_HALF_ANGLE
                 end = start - 2 * g.SWEEP_HALF_ANGLE * swing
                 if swing > 0.05:
-                    band = arc_band(s.bx, s.by, start, end, g.SWEEP_RANGE, 50, taper=True)
+                    band = arc_band(s.bx, s.by, start, end, g.SWEEP_RANGE, g.SWEEP_INNER, taper=True)
                     fill_poly(world, band, (255, 225, 190, int(150 * fade)))
 
     def draw_lights(self, s):
@@ -727,12 +841,17 @@ class Renderer:
             if s.boss_state == "wind":
                 p = boss_progress(s)
                 add_light(world, s.bx, s.by, 60 + 70 * p, (int(110 * p), int(40 * p), 0))
+            if s.boss_state == "release":
+                add_light(world, s.bx, s.by, 140, (140, 30, 10))
+                if self.glint > 0:
+                    x, y = self.weapon_head
+                    add_light(world, x, y, 50, (int(12 * self.glint), int(12 * self.glint), int(12 * self.glint)))
             if g.phase(s) == 2:
                 pulse = 0.8 + 0.2 * math.sin(s.frame * 0.12)
                 add_light(world, s.bx, s.by, 110, (int(70 * pulse), int(24 * pulse), 4))
             if s.boss_state == "attack" and s.boss_kind == "slam" and not s.result:
                 fade = 1 - boss_progress(s)
-                add_light(world, s.bx, s.by, 210, (int(170 * fade), int(90 * fade), int(30 * fade)))
+                add_light(world, s.tx, s.ty, 210, (int(170 * fade), int(90 * fade), int(30 * fade)))
         if self.heal_glow > 0.03:
             v = self.heal_glow
             add_light(world, s.px, s.py, 80, (int(60 * v), int(120 * v), int(60 * v)))
@@ -787,6 +906,16 @@ class Renderer:
         mx = x + w // 2
         my = y + 4
         pygame.draw.polygon(screen, art.GOLD, [(mx, my - 9), (mx + 5, my), (mx, my + 9), (mx - 5, my)])
+        # his poise: one sfenj per perfect dodge; when they are all lit, he is stunned
+        lit = g.POISE_BREAK if s.boss_state == "stagger" else s.poise
+        for i in range(g.POISE_BREAK):
+            px = mx + (i - (g.POISE_BREAK - 1) / 2) * 24
+            py = y - 16
+            pygame.draw.circle(screen, art.BAR_BG, (round(px), py), 10)
+            if i < lit and art.SFENJ is not None:
+                screen.blit(art.SFENJ, art.SFENJ.get_rect(center=(round(px), py)))
+            else:
+                pygame.draw.circle(screen, art.GOLD if i < lit else art.BAR_FRAME, (round(px), py), 7, 2)
 
     def draw_banner(self, s, screen):
         t = min(1.0, self.end_time / 70)
@@ -816,12 +945,14 @@ class Renderer:
         lines = [
             f"frame   {s.frame}  ({s.frame / g.FPS:.1f} s)",
             f"boss    {s.boss_state} / {s.boss_kind}",
-            f"timer   {s.boss_timer} / {s.boss_timer_total}",
+            f"timer   {max(0, s.boss_timer)} / {s.boss_timer_total}",
+            f"hidden  +{s.boss_hold} tell frames",
             f"phase   {g.phase(s)}",
             f"dist    {dist:.0f}",
             f"roll    {s.roll}   attack {s.attack}",
             f"iframes {g.invincible(s)}",
             f"stamina {s.stamina:.0f}",
+            f"drink   {s.drink}   queued roll {s.roll_queued}",
         ]
         x = g.W - 250
         panel = pygame.Surface((236, len(lines) * 18 + 12), pygame.SRCALPHA)

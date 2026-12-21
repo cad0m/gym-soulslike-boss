@@ -455,6 +455,7 @@ OIL_DARK = (150, 118, 22)
 BOSS = make_boss(False)
 BOSS_PHASE2 = make_boss(True)
 HAMMER = make_hammer()
+WEAPON_HEAD = 68  # distance from the hand to the head of the weapon (where the release glint shines)
 
 # optional custom boss: assets/boss.png (body, empty fists) and assets/boss_weapon.png (handle on the left)
 BOSS_HAND = (7, 35)  # where the boss holds its weapon, in pixels (forward, right) from its center
@@ -468,6 +469,7 @@ if custom_boss is not None:
 custom_weapon = load_sprite("boss_weapon.png", pivot=(120, 648), size=180)  # pivot = where the hand grips
 if custom_weapon is not None:
     HAMMER = custom_weapon
+    WEAPON_HEAD = 72  # the skimmer's center is at x = 1030 in the image, the grip at 120
 SFENJ = load_sprite("sfenj.png", size=16)  # hit particle (None = draw a ring)
 FLASK_FULL = make_flask(True)
 FLASK_EMPTY = make_flask(False)
