@@ -1,6 +1,6 @@
 """PPO (Schulman et al., 2017) with per-minibatch advantage normalization and gradient clipping.
 
-python ppo.py --seed 0 --steps 4000000 [--gamma 0.997]
+python ppo.py --seed 0 --steps 4000000 [--gamma 0.99]
 """
 
 import argparse
@@ -17,7 +17,7 @@ N_STEPS = 256  # steps per fight in one rollout
 EPOCHS = 10
 MINIBATCH = 256
 CLIP = 0.2
-GAMMA = 0.99
+GAMMA = 0.997  # must match the env's shaping discount (boss_env.GAMMA)
 GAE_LAMBDA = 0.95
 LR = 3e-4
 ENTROPY_COEF = 0.01
@@ -46,7 +46,7 @@ def make_envs(seed):
     envs = []
     obs = np.zeros((N_ENVS, N_OBS), dtype=np.float32)
     for i in range(N_ENVS):
-        env = BossFightEnv()
+        env = BossFightEnv(gamma=GAMMA)
         obs[i], _ = env.reset(seed=seed * 1000 + i)
         envs.append(env)
     return envs, obs
@@ -149,7 +149,7 @@ def train(seed, total_steps):
     actor = mlp(N_OBS, N_ACTIONS, hidden=64, activation=nn.Tanh)  # pi(a|s): 19 logits
     critic = mlp(N_OBS, 1, hidden=64, activation=nn.Tanh)  # V(s): one number
     optimizer = torch.optim.Adam(list(actor.parameters()) + list(critic.parameters()), lr=LR)
-    run = RunLog("ppo" if GAMMA == 0.99 else f"ppo_gamma{GAMMA}", seed, total_steps, DIAGNOSTICS)
+    run = RunLog("ppo_v1" if GAMMA == 0.997 else f"ppo_v1_gamma{GAMMA}", seed, total_steps, DIAGNOSTICS, GAMMA)
     envs, obs = make_envs(seed)
     rollout = Rollout()
     stats = []
@@ -169,20 +169,20 @@ def train(seed, total_steps):
 
         if steps >= next_eval or steps >= total_steps:
             next_eval += EVAL_EVERY
-            run.evaluate(actor, steps, episodes, average(stats))
+            run.evaluate(actor, steps, episodes, average(stats), critic)
             stats = []
     bar.close()
 
     settings = {name: value for name, value in globals().items() if name.isupper()}
     settings["total_steps"] = total_steps
-    run.finish(actor, settings, envs[0].time_penalty)
+    run.finish(actor, settings, envs[0].time_penalty, critic, stochastic=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--steps", type=int, default=1_000_000)
-    parser.add_argument("--gamma", type=float, default=GAMMA)  # results go to ppo_gamma<value>/ when not 0.99
+    parser.add_argument("--gamma", type=float, default=GAMMA)  # results go to ppo_v1_gamma<value>/ when not 0.997
     args = parser.parse_args()
     GAMMA = args.gamma
     train(args.seed, args.steps)

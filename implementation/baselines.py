@@ -1,4 +1,4 @@
-"""Random and hand-written rule-based agents, evaluated on the 100 test fights.
+"""Random and rule-based (expert.py, playing from the observation) agents, evaluated on the 100 test fights.
 
 python baselines.py
 """
@@ -10,10 +10,9 @@ import os
 import numpy as np
 
 from common import N_ACTIONS, RESULTS, TEST_EPISODES, TEST_SEED, evaluate, g
+from expert import Expert
 
-ROLL_WHEN = (g.ROLL_IFRAMES - 2) / g.FPS  # roll this close to the hit, so the invincible frames cover it
-ATTACK_DISTANCE = 95  # a bit less than the 110 px attack range
-HEAL_BELOW = 0.5  # drink a flask under half HP
+from boss_env import BOSS_STATES, KIND_NAMES, OBS
 
 
 def direction_index(dx, dy):
@@ -22,47 +21,48 @@ def direction_index(dx, dy):
     return round(angle / (math.pi / 4)) % 8
 
 
-def rule_based(obs):
-    # undo the scaling of boss_env.observe() to get pixels and seconds back
-    dx = obs[4] * g.W  # boss minus player
-    dy = obs[5] * g.H
-    dist = math.hypot(dx, dy)
-    hp = obs[7]
-    stamina = obs[8] * g.MAX_STAMINA
-    flasks = obs[9]
-    boss_wind = obs[12] == 1
-    boss_idle = obs[11] == 1
-    slam, lunge, sweep = obs[14] == 1, obs[15] == 1, obs[16] == 1
-    seconds_left = obs[18]
-    aim_x, aim_y = obs[19], obs[20]
-    rolling = obs[24] > 0
-    attacking = obs[26] > 0
+def decode(obs):
+    """Rebuild, from one observation, every State field expert.py reads (so it plays from the observation only)."""
 
-    if rolling or attacking:
-        return 0
+    def o(name):
+        return float(obs[OBS[name]])
 
-    # 1. an attack is about to land: roll out of it
-    if boss_wind and seconds_left <= ROLL_WHEN:
-        in_danger = lunge or (slam and dist < g.SLAM_RADIUS + 20) or (sweep and dist < g.SWEEP_RANGE + 20)
-        if in_danger and stamina >= g.ROLL_COST:
-            if lunge:
-                away = direction_index(-aim_y, aim_x)  # sideways to the charge
-            else:
-                away = direction_index(-dx, -dy)  # straight away from the boss
-            return 9 + away
+    s = g.State(rng=None)
+    s.px, s.py = o("player x") * g.W, o("player y") * g.H
+    s.hp = round(o("player hp") * g.PLAYER_HP)
+    s.stamina = o("stamina") * g.MAX_STAMINA
+    s.flasks = round(o("flasks") * g.FLASKS)
+    s.roll = round(o("rolling (fraction left)") * g.ROLL_FRAMES)
+    s.attack = round(o("attacking (fraction left)") * g.ATTACK_FRAMES)
+    s.drink = round(o("drinking (fraction left)") * g.DRINK_FRAMES)
+    s.bx, s.by = s.px + o("boss dx") * g.W, s.py + o("boss dy") * g.H
+    s.boss_hp = round(o("boss hp") * g.BOSS_HP)
+    s.boss_state = BOSS_STATES[int(np.argmax(obs[OBS["boss idle"] : OBS["boss stagger"] + 1]))]
+    kinds = obs[OBS["kind slam"] : OBS["kind lunge"] + 1]
+    if kinds.max() > 0:
+        s.boss_kind = KIND_NAMES[int(np.argmax(kinds))]
+    if s.boss_state == "release":
+        s.boss_timer_total = g.KINDS[s.boss_kind][2]
+        s.boss_timer = round(o("release left") * s.boss_timer_total)
+    s.tx, s.ty = s.px + o("target dx") * g.W, s.py + o("target dy") * g.H
+    s.ax, s.ay = o("aim x"), o("aim y")
+    s.sx, s.sy = s.px + o("release start dx") * g.W, s.py + o("release start dy") * g.H
+    return s
 
-    # 2. low HP and nothing about to hit: heal
-    if hp < HEAL_BELOW and flasks > 0 and not boss_wind:
-        return 18
 
-    # 3. boss recovering and close: hit it, but keep enough stamina for the next roll
-    if boss_idle and dist < ATTACK_DISTANCE and stamina >= g.ATTACK_COST + g.ROLL_COST:
-        return 17
+def expert_policy():
+    """The rule-based reference player (expert.py), reading only the observation."""
+    player = Expert()
 
-    # 4. otherwise walk to the boss (or wait if already close)
-    if dist > ATTACK_DISTANCE - 20:
-        return 1 + direction_index(dx, dy)
-    return 0
+    def policy(obs):
+        if obs[OBS["time left"]] == 1.0:  # first observation of a fight
+            player.reset()
+        return player.act(decode(obs))
+
+    return policy
+
+
+rule_based = expert_policy()
 
 
 if __name__ == "__main__":

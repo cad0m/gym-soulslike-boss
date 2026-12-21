@@ -5,6 +5,7 @@ import csv
 import hashlib
 import json
 import os
+import platform
 import sys
 import time
 
@@ -17,8 +18,9 @@ from tqdm import tqdm
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+import boss_env  # noqa: E402
 import game as g  # noqa: E402
-from boss_env import ACTIONS, OBS_NAMES, BossFightEnv  # noqa: E402
+from boss_env import ACTIONS, GAMMA, OBS_NAMES, BossFightEnv  # noqa: E402
 
 N_OBS = len(OBS_NAMES)  # 29
 N_ACTIONS = len(ACTIONS)  # 19
@@ -42,9 +44,21 @@ def greedy(net):
     return policy
 
 
-def evaluate(policy, episodes=EVAL_EPISODES, first_seed=EVAL_SEED):
+def sampled(net, seed=0):
+    """The stochastic policy of an actor network: an action drawn from softmax(logits), with its own generator."""
+    generator = torch.Generator().manual_seed(seed)
+
+    def policy(obs):
+        with torch.no_grad():
+            probs = torch.softmax(net(torch.from_numpy(obs)), -1)
+        return int(torch.multinomial(probs, 1, generator=generator))
+
+    return policy
+
+
+def evaluate(policy, episodes=EVAL_EPISODES, first_seed=EVAL_SEED, gamma=GAMMA):
     """Play fights first_seed .. first_seed + episodes - 1. Returns win rate, mean return, mean boss HP left."""
-    env = BossFightEnv()
+    env = BossFightEnv(gamma=gamma)
     wins = 0
     returns = []
     boss_hp = []
@@ -67,9 +81,10 @@ class RunLog:
 
     COLUMNS = ["env_steps", "win_rate", "mean_return", "boss_hp_left", "train_episodes", "seconds"]
 
-    def __init__(self, algo, seed, total_steps, extra_columns=()):
+    def __init__(self, algo, seed, total_steps, extra_columns=(), gamma=GAMMA):
         self.name = algo
         self.seed = seed
+        self.gamma = gamma
         self.extra_columns = list(extra_columns)
         self.quarter = total_steps // 4
         self.next_checkpoint = self.quarter
@@ -81,8 +96,8 @@ class RunLog:
         with open(self.csv_path, "w", newline="") as f:
             csv.writer(f).writerow(self.COLUMNS + self.extra_columns)
 
-    def evaluate(self, net, step, episodes, extra=None):
-        win_rate, mean_return, boss_hp = evaluate(greedy(net))
+    def evaluate(self, net, step, episodes, extra=None, critic=None):
+        win_rate, mean_return, boss_hp = evaluate(greedy(net), gamma=self.gamma)
         seconds = round(time.perf_counter() - self.start, 1)
         extra = extra or {}
         diagnostics = [round(extra.get(name, float("nan")), 5) for name in self.extra_columns]
@@ -93,26 +108,45 @@ class RunLog:
         if (win_rate, mean_return) > self.best_score:
             self.best_score = (win_rate, mean_return)
             save_checkpoint(net, self.name, self.seed, "best")
+            if critic is not None:
+                save_checkpoint(critic, self.name + "_critic", self.seed, "best")
         if step >= self.next_checkpoint:
             save_checkpoint(net, self.name, self.seed, step)
+            if critic is not None:
+                save_checkpoint(critic, self.name + "_critic", self.seed, step)
             self.next_checkpoint = (step // self.quarter + 1) * self.quarter
 
-    def finish(self, net, settings, time_penalty):
-        """Test the best and the final network on 100 fights never used before, then write the run's json."""
+    def finish(self, net, settings, time_penalty, critic=None, stochastic=False):
+        """Test the best and the final network on 100 fights never used before, then write the run's json.
+
+        stochastic: also test the sampled policy (actor-critic methods; their greedy argmax is the main number).
+        """
+        save_checkpoint(net, self.name, self.seed, "final")
+        if critic is not None:
+            save_checkpoint(critic, self.name + "_critic", self.seed, "final")
         best_net = copy.deepcopy(net)
         best_net.load_state_dict(torch.load(os.path.join(CHECKPOINTS, f"{self.name}_seed{self.seed}_best.pt")))
         test = {}
         for label, tested in [("best", best_net), ("final", net)]:
-            win_rate, mean_return, boss_hp = evaluate(greedy(tested), TEST_EPISODES, TEST_SEED)
-            test[label] = {"win_rate": win_rate, "mean_return": mean_return, "boss_hp_left": boss_hp}
+            policies = [(label, greedy(tested))] + ([(label + "_sampled", sampled(tested))] if stochastic else [])
+            for name, policy in policies:
+                win_rate, mean_return, boss_hp = evaluate(policy, TEST_EPISODES, TEST_SEED, self.gamma)
+                test[name] = {"win_rate": win_rate, "mean_return": mean_return, "boss_hp_left": boss_hp}
 
-        with open(g.__file__, "rb") as f:
-            game_version = hashlib.sha256(f.read()).hexdigest()[:12]  # changes whenever game.py changes
         summary = {
             "algo": self.name,
             "seed": self.seed,
+            "env_version": BossFightEnv.version,
+            "gamma": self.gamma,
             "time_penalty": time_penalty,
-            "game_py_sha256": game_version,
+            "game_py_sha256": sha256(g.__file__),
+            "boss_env_py_sha256": sha256(boss_env.__file__),
+            "versions": {
+                "python": platform.python_version(),
+                "torch": torch.__version__,
+                "numpy": np.__version__,
+                "gymnasium": boss_env.gym.__version__,
+            },
             "date": time.strftime("%Y-%m-%d %H:%M"),
             "settings": settings,
             "test": test,
@@ -124,6 +158,12 @@ class RunLog:
             f"test on {TEST_EPISODES} unseen fights: best {test['best']['win_rate']:.0%}, "
             f"final {test['final']['win_rate']:.0%} -> {path}"
         )
+
+
+def sha256(path):
+    """First 12 hex digits of a file's sha256: changes whenever the file changes."""
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()[:12]
 
 
 def average(stats):

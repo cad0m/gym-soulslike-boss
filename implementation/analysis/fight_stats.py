@@ -21,13 +21,13 @@ real_update = g.update
 
 
 def counting_update(s, *a):
-    hp, boss, flasks, roll, att = s.hp, s.boss_hp, s.flasks, s.roll, s.attack
+    hp, boss, flasks, roll, att, drink = s.hp, s.boss_hp, s.flasks, s.roll, s.attack, s.drink
     real_update(s, *a)
-    if s.flasks < flasks:
-        stats["flasks"] += 1
-        stats["healed"] += s.hp - hp
-    elif s.hp < hp:
-        stats["taken"] += hp - s.hp
+    healed = min(g.PLAYER_HP, hp + g.HEAL_AMOUNT) - hp if drink == 1 else 0  # a drink lands when it ends (v1)
+    stats["flasks"] += s.flasks < flasks
+    stats["healed"] += healed
+    if s.hurt == g.HURT_FLASH:  # only boss hits set the full red flash
+        stats["taken"] += hp + healed - s.hp
         stats["hits"] += 1
     stats["dealt"] += max(0, boss - s.boss_hp)
     stats["rolls"] += s.roll == g.ROLL_FRAMES and roll != g.ROLL_FRAMES

@@ -1,6 +1,6 @@
 """A2C (Mnih et al., 2016).
 
-python a2c.py --seed 0 --steps 4000000 [--gamma 0.997] [--entropy-coef 0.01] [--normalize-adv]
+python a2c.py --seed 0 --steps 4000000 [--gamma 0.99] [--entropy-coef 0.01] [--normalize-adv]
 """
 
 import argparse
@@ -14,9 +14,11 @@ from common import N_ACTIONS, N_OBS, BossFightEnv, RunLog, average, mlp, set_see
 
 N_ENVS = 8  # fights played side by side
 N_STEPS = 5  # steps per fight in one rollout
-GAMMA = 0.99
+GAMMA = 0.997  # must match the env's shaping discount (boss_env.GAMMA)
 GAE_LAMBDA = 1.0
 LR = 7e-4
+RMSPROP_ALPHA = 0.99  # RMSprop as in the A2C paper and the Stable-Baselines3 default
+RMSPROP_EPS = 1e-5
 # round-6 defaults; rounds 7-8 used --entropy-coef 0.01 --normalize-adv
 ENTROPY_COEF = 0.0
 NORMALIZE_ADVANTAGES = False
@@ -44,7 +46,7 @@ def make_envs(seed):
     envs = []
     obs = np.zeros((N_ENVS, N_OBS), dtype=np.float32)
     for i in range(N_ENVS):
-        env = BossFightEnv()
+        env = BossFightEnv(gamma=GAMMA)
         obs[i], _ = env.reset(seed=seed * 1000 + i)
         envs.append(env)
     return envs, obs
@@ -126,8 +128,9 @@ def train(seed, total_steps):
     set_seed(seed)
     actor = mlp(N_OBS, N_ACTIONS, hidden=64, activation=nn.Tanh)  # pi(a|s): 19 logits
     critic = mlp(N_OBS, 1, hidden=64, activation=nn.Tanh)  # V(s): one number
-    optimizer = torch.optim.Adam(list(actor.parameters()) + list(critic.parameters()), lr=LR)
-    run = RunLog("a2c" if GAMMA == 0.99 else f"a2c_gamma{GAMMA}", seed, total_steps, DIAGNOSTICS)
+    parameters = list(actor.parameters()) + list(critic.parameters())
+    optimizer = torch.optim.RMSprop(parameters, lr=LR, alpha=RMSPROP_ALPHA, eps=RMSPROP_EPS)
+    run = RunLog("a2c_v1" if GAMMA == 0.997 else f"a2c_v1_gamma{GAMMA}", seed, total_steps, DIAGNOSTICS, GAMMA)
     envs, obs = make_envs(seed)
     rollout = Rollout()
     stats = []
@@ -147,20 +150,20 @@ def train(seed, total_steps):
 
         if steps >= next_eval or steps >= total_steps:
             next_eval += EVAL_EVERY
-            run.evaluate(actor, steps, episodes, average(stats))
+            run.evaluate(actor, steps, episodes, average(stats), critic)
             stats = []
     bar.close()
 
     settings = {name: value for name, value in globals().items() if name.isupper()}
     settings["total_steps"] = total_steps
-    run.finish(actor, settings, envs[0].time_penalty)
+    run.finish(actor, settings, envs[0].time_penalty, critic, stochastic=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--steps", type=int, default=1_000_000)
-    parser.add_argument("--gamma", type=float, default=GAMMA)  # results go to a2c_gamma<value>/ when not 0.99
+    parser.add_argument("--gamma", type=float, default=GAMMA)  # results go to a2c_v1_gamma<value>/ when not 0.997
     parser.add_argument("--entropy-coef", type=float, default=ENTROPY_COEF)
     parser.add_argument("--normalize-adv", action="store_true")
     args = parser.parse_args()

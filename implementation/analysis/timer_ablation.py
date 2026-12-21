@@ -1,4 +1,4 @@
-"""Win rate on the 100 test fights with the wind-up timer (obs 17-18) set to 0 (report sec. 23).
+"""Win rate on the 100 test fights with the wind-up timers set to 0 (report sec. 23; the v0 run used obs 17-18, tag v0).
 
 python analysis/timer_ablation.py <round-6 checkpoint folder> <round-8 checkpoint folder>
 """
@@ -12,6 +12,8 @@ from torch import nn
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # implementation/
 from baselines import rule_based
 from common import N_ACTIONS, N_OBS, TEST_EPISODES, TEST_SEED, BossFightEnv, greedy, mlp
+
+from boss_env import OBS
 
 env = BossFightEnv()
 env.reset(seed=1)
@@ -33,7 +35,7 @@ def wins(policy, zero):
         while not done:
             if zero:
                 obs = obs.copy()
-                obs[17:19] = 0
+                obs[[OBS["wind progress"], OBS["release left"]]] = 0
             obs, _, t, tr, info = env.step(policy(obs))
             done = t or tr
         w += info["result"] == "victory"

@@ -12,7 +12,7 @@ from tqdm import tqdm
 
 from common import N_ACTIONS, N_OBS, BossFightEnv, RunLog, average, greedy, mlp, set_seed
 
-GAMMA = 0.99
+GAMMA = 0.997  # must match the env's shaping discount (boss_env.GAMMA)
 LR = 2.5e-4
 BUFFER_SIZE = 200_000
 BATCH_SIZE = 128
@@ -106,7 +106,7 @@ def dqn_update(q, q_target, optimizer, batch, double):
 def q_vs_return(q):
     """Mean predicted Q vs real discounted return, on Q_CHECK_FIGHTS greedy fights."""
     policy = greedy(q)
-    env = BossFightEnv()
+    env = BossFightEnv(gamma=GAMMA)
     predicted, real, actions = [], [], np.zeros(N_ACTIONS)
     for fight in range(Q_CHECK_FIGHTS):
         obs, _ = env.reset(seed=300_000 + fight)
@@ -138,10 +138,10 @@ def train(seed, total_steps, double):
     q_target.load_state_dict(q.state_dict())
     optimizer = torch.optim.Adam(q.parameters(), lr=LR)
     buffer = ReplayBuffer(BUFFER_SIZE)
-    name = "double_dqn" if double else "dqn"
-    run = RunLog(name if GAMMA == 0.99 else f"{name}_gamma{GAMMA}", seed, total_steps, DIAGNOSTICS)
+    name = "double_dqn_v1" if double else "dqn_v1"
+    run = RunLog(name if GAMMA == 0.997 else f"{name}_gamma{GAMMA}", seed, total_steps, DIAGNOSTICS, GAMMA)
     policy = greedy(q)
-    env = BossFightEnv()
+    env = BossFightEnv(gamma=GAMMA)
     obs, _ = env.reset(seed=seed)
     episodes = 0
     stats = []
@@ -177,7 +177,7 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--steps", type=int, default=1_000_000)
     parser.add_argument("--double", action="store_true")
-    parser.add_argument("--gamma", type=float, default=GAMMA)  # results go to <algo>_gamma<value>/ when not 0.99
+    parser.add_argument("--gamma", type=float, default=GAMMA)  # results go to <algo>_v1_gamma<value>/ when not 0.997
     args = parser.parse_args()
     GAMMA = args.gamma
     train(args.seed, args.steps, args.double)

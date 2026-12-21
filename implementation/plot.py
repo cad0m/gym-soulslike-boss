@@ -12,8 +12,13 @@ import numpy as np
 
 from common import RESULTS
 
-METHODS = [("dqn", "DQN"), ("double_dqn", "Double DQN"), ("a2c", "A2C"), ("ppo", "PPO")]
-COLORS = {"dqn": "tab:blue", "double_dqn": "tab:cyan", "a2c": "tab:orange", "ppo": "tab:green"}
+METHODS = [
+    ("dqn_v1", "DQN"),
+    ("double_dqn_v1", "Double DQN"),
+    ("a2c_v1", "A2C"),
+    ("ppo_v1", "PPO"),
+]  # v1 result folders
+COLORS = {"dqn_v1": "tab:blue", "double_dqn_v1": "tab:cyan", "a2c_v1": "tab:orange", "ppo_v1": "tab:green"}
 
 
 def read_runs(algo):

@@ -11,6 +11,8 @@ import baselines
 from baselines import direction_index, rule_based
 from common import TEST_EPISODES, TEST_SEED, BossFightEnv, g
 
+from boss_env import OBS
+
 KNOBS = [
     "BOSS_HP",
     "SLAM_DAMAGE",
@@ -30,10 +32,12 @@ DEFAULT = {name: getattr(g, name) for name in KNOBS}
 
 def face_tank(heal_at=0.5):
     def policy(obs):
-        dx, dy = obs[4] * g.W, obs[5] * g.H
-        if obs[24] > 0 or obs[26] > 0:  # busy rolling or attacking
+        dx, dy = obs[OBS["boss dx"]] * g.W, obs[OBS["boss dy"]] * g.H
+        if (
+            obs[OBS["rolling (fraction left)"]] > 0 or obs[OBS["attacking (fraction left)"]] > 0
+        ):  # busy rolling or attacking
             return 0
-        if obs[7] < heal_at and obs[9] > 0:
+        if obs[OBS["player hp"]] < heal_at and obs[OBS["flasks"]] > 0:
             return 18
         if math.hypot(dx, dy) > 95:
             return 1 + direction_index(dx, dy)
@@ -43,12 +47,14 @@ def face_tank(heal_at=0.5):
 
 
 def blind_roller(obs):
-    dx, dy = obs[4] * g.W, obs[5] * g.H
-    if obs[24] > 0 or obs[26] > 0:
+    dx, dy = obs[OBS["boss dx"]] * g.W, obs[OBS["boss dy"]] * g.H
+    if obs[OBS["rolling (fraction left)"]] > 0 or obs[OBS["attacking (fraction left)"]] > 0:
         return 0
-    if obs[12] == 1 and obs[8] * g.MAX_STAMINA >= g.ROLL_COST:  # boss winds up: roll away now
+    if (
+        obs[OBS["boss wind"]] == 1 and obs[OBS["stamina"]] * g.MAX_STAMINA >= g.ROLL_COST
+    ):  # boss winds up: roll away now
         return 9 + direction_index(-dx, -dy)
-    if obs[7] < 0.5 and obs[9] > 0:
+    if obs[OBS["player hp"]] < 0.5 and obs[OBS["flasks"]] > 0:
         return 18
     if math.hypot(dx, dy) > 95:
         return 1 + direction_index(dx, dy)
@@ -56,12 +62,12 @@ def blind_roller(obs):
 
 
 def roll_spammer(obs):
-    dx, dy = obs[4] * g.W, obs[5] * g.H
-    if obs[24] > 0 or obs[26] > 0:
+    dx, dy = obs[OBS["boss dx"]] * g.W, obs[OBS["boss dy"]] * g.H
+    if obs[OBS["rolling (fraction left)"]] > 0 or obs[OBS["attacking (fraction left)"]] > 0:
         return 0
-    if obs[8] * g.MAX_STAMINA >= g.ROLL_COST + g.ATTACK_COST and math.hypot(dx, dy) < 95:
+    if obs[OBS["stamina"]] * g.MAX_STAMINA >= g.ROLL_COST + g.ATTACK_COST and math.hypot(dx, dy) < 95:
         return 17
-    if obs[8] * g.MAX_STAMINA >= g.ROLL_COST:
+    if obs[OBS["stamina"]] * g.MAX_STAMINA >= g.ROLL_COST:
         return 9 + direction_index(-dx, -dy)
     if math.hypot(dx, dy) > 95:
         return 1 + direction_index(dx, dy)
