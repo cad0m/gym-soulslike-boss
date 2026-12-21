@@ -126,8 +126,13 @@ def test_reward_order():
 
 
 def test_fight_end():
+    env = BossFightEnv()
+    env.max_steps = 10  # before his first attack: the fight can only time out
+    rewards, info, _ = play(lambda obs: 0, 20, env)
+    assert info["result"] == "timeout" and info["time_left"] == 0 and len(rewards) == 10, info
+    assert abs(rewards[-1] - (-1 - TIME_PENALTY)) < 1e-9, rewards[-1]  # phi is still 0: just the loss
     _, info, _ = play(staller(), 20)
-    assert info["result"] == "timeout" and info["time_left"] == 0, info
+    assert info["result"] == "victory", info  # a perfect dodge hurts him (riposte): dodging alone wins
     _, info, _ = play(expert_policy(), 21)
     assert info["result"] == "victory" and info["perfect_dodges"] >= 1, info
     _, info, _ = play(random_policy(), 22)

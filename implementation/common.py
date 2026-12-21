@@ -4,6 +4,7 @@ import copy
 import csv
 import hashlib
 import json
+import math
 import os
 import platform
 import sys
@@ -181,6 +182,16 @@ def mlp(n_in, n_out, hidden=256, activation=nn.ReLU):
         activation(),
         nn.Linear(hidden, n_out),
     )
+
+
+def actor_critic_init(actor, critic):
+    """Orthogonal init of the actor-critic methods (Stable-Baselines3 / CleanRL): hidden layers gain sqrt(2),
+    policy output 0.01 (the first policy is near uniform), value output 1; biases 0."""
+    for net, last_gain in ((actor, 0.01), (critic, 1.0)):
+        layers = [m for m in net if isinstance(m, nn.Linear)]
+        for i, layer in enumerate(layers):
+            nn.init.orthogonal_(layer.weight, last_gain if i == len(layers) - 1 else math.sqrt(2))
+            nn.init.zeros_(layer.bias)
 
 
 def save_checkpoint(net, algo, seed, steps):

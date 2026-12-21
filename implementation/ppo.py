@@ -1,4 +1,5 @@
-"""PPO (Schulman et al., 2017) with per-minibatch advantage normalization and gradient clipping.
+"""PPO (Schulman et al., 2017) with the standard details of Stable-Baselines3 / CleanRL (Huang et al., 2022):
+per-minibatch advantage normalization, gradient clipping, orthogonal init, Adam eps 1e-5.
 
 python ppo.py --seed 0 --steps 4000000 [--gamma 0.99]
 """
@@ -10,7 +11,7 @@ import torch
 from torch import nn
 from tqdm import tqdm
 
-from common import N_ACTIONS, N_OBS, BossFightEnv, RunLog, average, mlp, set_seed
+from common import N_ACTIONS, N_OBS, BossFightEnv, RunLog, actor_critic_init, average, mlp, set_seed
 
 N_ENVS = 8  # fights played side by side
 N_STEPS = 256  # steps per fight in one rollout
@@ -20,13 +21,22 @@ CLIP = 0.2
 GAMMA = 0.997  # must match the env's shaping discount (boss_env.GAMMA)
 GAE_LAMBDA = 0.95
 LR = 3e-4
+ADAM_EPS = 1e-5  # as in Stable-Baselines3 and CleanRL
 ENTROPY_COEF = 0.01
 VALUE_COEF = 0.5
 MAX_GRAD_NORM = 0.5
 EVAL_EVERY = 25_000
 
 # extra CSV columns (means since the last evaluation)
-DIAGNOSTICS = ["policy_loss", "value_loss", "entropy", "approx_kl", "clip_fraction", "grad_norm"]
+DIAGNOSTICS = [
+    "policy_loss",
+    "value_loss",
+    "entropy",
+    "approx_kl",
+    "clip_fraction",
+    "grad_norm",
+    "explained_variance",
+]
 
 
 class Rollout:
@@ -107,6 +117,10 @@ def ppo_update(actor, critic, optimizer, rollout, advantages, returns):
     parameters = list(actor.parameters()) + list(critic.parameters())
     stats = []
 
+    with torch.no_grad():  # how much of the return the critic explained before this update (1 = all, 0 = none)
+        residual = returns - torch.from_numpy(rollout.values.reshape(total))
+        explained_variance = 1 - torch.var(residual) / torch.clamp(torch.var(returns), min=1e-8)
+
     for _ in range(EPOCHS):
         order = np.random.permutation(total)
         for begin in range(0, total, MINIBATCH):
@@ -139,6 +153,7 @@ def ppo_update(actor, critic, optimizer, rollout, advantages, returns):
                     "approx_kl": approx_kl.item(),
                     "clip_fraction": clip_fraction.item(),
                     "grad_norm": grad_norm.item(),
+                    "explained_variance": explained_variance.item(),
                 }
             )
     return average(stats)
@@ -148,7 +163,8 @@ def train(seed, total_steps):
     set_seed(seed)
     actor = mlp(N_OBS, N_ACTIONS, hidden=64, activation=nn.Tanh)  # pi(a|s): 19 logits
     critic = mlp(N_OBS, 1, hidden=64, activation=nn.Tanh)  # V(s): one number
-    optimizer = torch.optim.Adam(list(actor.parameters()) + list(critic.parameters()), lr=LR)
+    actor_critic_init(actor, critic)
+    optimizer = torch.optim.Adam(list(actor.parameters()) + list(critic.parameters()), lr=LR, eps=ADAM_EPS)
     run = RunLog("ppo_v1" if GAMMA == 0.997 else f"ppo_v1_gamma{GAMMA}", seed, total_steps, DIAGNOSTICS, GAMMA)
     envs, obs = make_envs(seed)
     rollout = Rollout()

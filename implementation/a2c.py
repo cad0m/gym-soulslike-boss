@@ -10,7 +10,7 @@ import torch
 from torch import nn
 from tqdm import tqdm
 
-from common import N_ACTIONS, N_OBS, BossFightEnv, RunLog, average, mlp, set_seed
+from common import N_ACTIONS, N_OBS, BossFightEnv, RunLog, actor_critic_init, average, mlp, set_seed
 
 N_ENVS = 8  # fights played side by side
 N_STEPS = 5  # steps per fight in one rollout
@@ -128,6 +128,7 @@ def train(seed, total_steps):
     set_seed(seed)
     actor = mlp(N_OBS, N_ACTIONS, hidden=64, activation=nn.Tanh)  # pi(a|s): 19 logits
     critic = mlp(N_OBS, 1, hidden=64, activation=nn.Tanh)  # V(s): one number
+    actor_critic_init(actor, critic)  # same init as PPO (Stable-Baselines3 uses it for both)
     parameters = list(actor.parameters()) + list(critic.parameters())
     optimizer = torch.optim.RMSprop(parameters, lr=LR, alpha=RMSPROP_ALPHA, eps=RMSPROP_EPS)
     run = RunLog("a2c_v1" if GAMMA == 0.997 else f"a2c_v1_gamma{GAMMA}", seed, total_steps, DIAGNOSTICS, GAMMA)

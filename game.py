@@ -75,6 +75,7 @@ POISE_BREAK = 3  # perfect dodges (i-frames inside the hitbox on the hit frame) 
 # a boss hit on the player resets the count, so the stun is a rare earned break, not a loop
 STAGGER_FRAMES = 48  # poise broken: he is dizzy 0.8 s ...
 STAGGER_DAMAGE_MULT = 2  # ... and takes double damage
+PERFECT_DODGE_DAMAGE = 6  # riposte: every perfect dodge also costs him this much HP (dodging alone makes progress)
 DRINK_PUNISH_RANGE = 200  # an idle boss this close attacks at once if the player drinks
 STRING_CHANCE = 0.4  # phase 2: a slam can start "three for a dirham", three slams in a row ...
 STRING_LENGTH = 3
@@ -321,7 +322,9 @@ def update(s, move_x, move_y, roll, attack, heal):
         if not s.boss_hit_done:
             s.boss_hit_done = True  # every attack checks its hitbox once, on its first frame
             if in_hitbox(s, s.px, s.py) and invincible(s):
-                s.poise += 1  # perfect dodge: rolled through the hit, his poise cracks
+                s.poise += 1  # perfect dodge: rolled through the hit, his poise cracks ...
+                s.boss_hp -= PERFECT_DODGE_DAMAGE  # ... and the riposte hurts him (a 0 here is a victory below)
+                s.boss_hurt = 8
                 if s.poise >= POISE_BREAK:
                     s.poise = 0
                     s.boss_state = "stagger"
