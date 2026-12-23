@@ -11,9 +11,9 @@ Read the attack, dodge it, hit back.
 ![NumPy](https://img.shields.io/badge/NumPy-2.5-013243?style=for-the-badge&logo=numpy&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F2C94C?style=for-the-badge)](LICENSE)
 
-<img src="report/figures/v1_ppo_wins.gif" width="640" alt="A trained PPO agent beats the boss">
+<img src="report/figures/v1_ppo_wins.webp" width="800" alt="A trained PPO agent beats the boss">
 
-*A trained PPO agent beats the boss.*
+*The last 15 seconds of a win by a trained PPO agent.*
 
 </div>
 
