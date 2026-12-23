@@ -1,0 +1,6 @@
+agent,wins_of_60,left,right,top,bottom,any
+munchausen0.01_dqn_v1_3step_buffer1000000_seed0_final.pt,56,1.5,0.9,62.7,0.0,63.7
+munchausen0.01_dqn_v1_3step_buffer1000000_seed1_final.pt,47,44.9,0.6,0.0,52.8,70.0
+munchausen0.01_dqn_v1_3step_buffer1000000_seed2_final.pt,51,2.7,0.2,0.0,52.5,54.2
+munchausen0.01_dqn_v1_3step_buffer1000000_seed3_final.pt,44,2.1,8.0,0.1,79.1,81.0
+munchausen0.01_dqn_v1_3step_buffer1000000_seed4_final.pt,51,26.9,0.6,38.2,1.0,53.0

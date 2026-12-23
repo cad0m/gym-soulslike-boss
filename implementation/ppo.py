@@ -18,14 +18,15 @@ N_STEPS = 256  # steps per fight in one rollout
 EPOCHS = 10
 MINIBATCH = 256
 CLIP = 0.2
-GAMMA = 0.997  # must match the env's shaping discount (boss_env.GAMMA)
+GAMMA = 0.997  # as boss_env.GAMMA
+LEVEL = 3  # fight difficulty, 1-3 (game.LEVELS)
 GAE_LAMBDA = 0.95
-LR = 3e-4
+LR = 3e-4  # at the start; linear decay to 0 at the end of the run
 ADAM_EPS = 1e-5  # as in Stable-Baselines3 and CleanRL
 ENTROPY_COEF = 0.01
 VALUE_COEF = 0.5
 MAX_GRAD_NORM = 0.5
-EVAL_EVERY = 25_000
+EVAL_EVERY = 100_000
 
 # extra CSV columns (means since the last evaluation)
 DIAGNOSTICS = [
@@ -56,7 +57,7 @@ def make_envs(seed):
     envs = []
     obs = np.zeros((N_ENVS, N_OBS), dtype=np.float32)
     for i in range(N_ENVS):
-        env = BossFightEnv(gamma=GAMMA)
+        env = BossFightEnv(level=LEVEL)
         obs[i], _ = env.reset(seed=seed * 1000 + i)
         envs.append(env)
     return envs, obs
@@ -165,7 +166,7 @@ def train(seed, total_steps):
     critic = mlp(N_OBS, 1, hidden=64, activation=nn.Tanh)  # V(s): one number
     actor_critic_init(actor, critic)
     optimizer = torch.optim.Adam(list(actor.parameters()) + list(critic.parameters()), lr=LR, eps=ADAM_EPS)
-    run = RunLog("ppo_v1" if GAMMA == 0.997 else f"ppo_v1_gamma{GAMMA}", seed, total_steps, DIAGNOSTICS, GAMMA)
+    run = RunLog("ppo_v1" if GAMMA == 0.997 else f"ppo_v1_gamma{GAMMA}", seed, total_steps, DIAGNOSTICS, GAMMA, LEVEL)
     envs, obs = make_envs(seed)
     rollout = Rollout()
     stats = []
@@ -175,6 +176,7 @@ def train(seed, total_steps):
     next_eval = EVAL_EVERY
     bar = tqdm(total=total_steps, desc=f"{run.name} seed {seed}", mininterval=2)
     while steps < total_steps:
+        optimizer.param_groups[0]["lr"] = LR * (1 - steps / total_steps)
         obs, finished = collect_rollout(envs, obs, actor, critic, rollout)
         steps += N_STEPS * N_ENVS
         episodes += finished
@@ -182,6 +184,9 @@ def train(seed, total_steps):
 
         advantages, returns = compute_gae(rollout, critic, obs)
         stats.append(ppo_update(actor, critic, optimizer, rollout, advantages, returns))
+        # after the update, so that a rollout is played and learned with the same statistics
+        for net in (actor, critic):
+            net.update_statistics(torch.from_numpy(rollout.obs.reshape(-1, N_OBS)))
 
         if steps >= next_eval or steps >= total_steps:
             next_eval += EVAL_EVERY
@@ -191,6 +196,7 @@ def train(seed, total_steps):
 
     settings = {name: value for name, value in globals().items() if name.isupper()}
     settings["total_steps"] = total_steps
+    settings["LR_SCHEDULE"] = "linear to 0"
     run.finish(actor, settings, envs[0].time_penalty, critic, stochastic=True)
 
 
@@ -199,6 +205,8 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--steps", type=int, default=1_000_000)
     parser.add_argument("--gamma", type=float, default=GAMMA)  # results go to ppo_v1_gamma<value>/ when not 0.997
+    parser.add_argument("--level", type=int, default=LEVEL, choices=[1, 2, 3])  # results go to <algo>_level<n>/ when not 3
     args = parser.parse_args()
     GAMMA = args.gamma
+    LEVEL = args.level
     train(args.seed, args.steps)

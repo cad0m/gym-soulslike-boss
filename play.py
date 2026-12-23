@@ -1,4 +1,7 @@
-"""Play the boss fight yourself: python play.py [seed] [--gray]
+"""Play the boss fight yourself: python play.py [seed] [--level 1-3] [--gray]
+
+Levels: 1 walking only (slam, quake), 2 all three attacks with fixed timing, 3 random timing (the full
+fight, default).
 
 --gray draws the game in grayscale, to check the telegraphs are readable without color.
 Every fight is saved in playtests/: its seed and every input frame by frame (game.py is deterministic, so this replays
@@ -33,7 +36,7 @@ def save_fight(seed, inputs, s, how):
     stamp = time.strftime("%Y%m%d-%H%M%S")
     result = s.result or how
     name = f"{stamp}_seed{seed}_{result}.json"
-    record = {"seed": seed, "game_sha256": GAME_HASH, "result": result, "frames": s.frame, "player_hp": s.hp,
+    record = {"seed": seed, "level": s.level, "game_sha256": GAME_HASH, "result": result, "frames": s.frame, "player_hp": s.hp,
               "boss_hp": s.boss_hp, "jugs_left": s.flasks, "inputs": inputs}  # inputs: [move_x, move_y, roll, attack, heal]
     (LOG_DIR / name).write_text(json.dumps(record))
     summary = LOG_DIR / "fights.csv"
@@ -49,6 +52,11 @@ def save_fight(seed, inputs, s, how):
 def main():
     args = sys.argv[1:]
     gray = "--gray" in args
+    level = g.FULL_FIGHT
+    if "--level" in args:
+        i = args.index("--level")
+        level = int(args[i + 1])
+        del args[i : i + 2]
     numbers = [a for a in args if a != "--gray"]
     seed = None
     if numbers:
@@ -63,7 +71,7 @@ def main():
         pad = pygame.joystick.Joystick(0)
 
     fight_seed = seed if seed is not None else random.randrange(10**9)
-    s = g.new_game(fight_seed)
+    s = g.new_game(fight_seed, level)
     inputs = []
     saved = False
     renderer = render.Renderer()
@@ -111,7 +119,7 @@ def main():
             if not saved:
                 save_fight(fight_seed, inputs, s, "restart")
             fight_seed = seed if seed is not None else random.randrange(10**9)
-            s = g.new_game(fight_seed)
+            s = g.new_game(fight_seed, level)
             inputs = []
             saved = False
             renderer.reset()

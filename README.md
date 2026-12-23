@@ -1,92 +1,105 @@
+<div align="center">
+
 # gym-soulslike-boss
 
-A 2D Souls-like boss fight as a Gymnasium environment, with DQN, Double DQN, A2C and PPO written from scratch in
-PyTorch. The agent must read telegraphed attacks, dodge at the right moment and counter-attack.
+**A 2D Souls-like boss fight for reinforcement learning.**<br>
+Read the attack, dodge it, hit back.
 
-*Learning to Fight: Value-Based and Actor-Critic Agents in a Souls-like Boss-Fight Environment*
-(A. Erraouy, H. El Kaoui, B. Hirchoua), AIMCE 2026, ENSAM Casablanca.
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.15-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
+![Gymnasium](https://img.shields.io/badge/Gymnasium-1.4-0081A5?style=for-the-badge&logo=openaigym&logoColor=white)
+![NumPy](https://img.shields.io/badge/NumPy-2.5-013243?style=for-the-badge&logo=numpy&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/License-MIT-F2C94C?style=for-the-badge)](LICENSE)
 
-![PPO dodging and winning](report/figures/ppo_dodges_and_wins.gif)
+<img src="report/figures/v1_ppo_wins.gif" width="640" alt="A trained PPO agent beats the boss">
+
+*A trained PPO agent beats the boss.*
+
+</div>
+
+- **Gymnasium environment** with a seeded, deterministic game that runs on a normal CPU.
+- **DQN, Double DQN, Munchausen DQN, A2C and PPO** written from scratch in PyTorch.
+- **Every result can be checked:** settings, CSV and JSON files of each run are in [`report/data/`](report/data).
 
 ## Results
 
-Win rate of the final agents on 100 unseen fights (4M training steps, gamma 0.99):
+Full fight, 8M training steps, 5 seeds, 100 unseen fights per agent:
 
-| Agent | Runs | Win rate | Mean |
-|---|---|---|---|
-| **PPO** | 5 | 64 - 96 % | **80 %** |
-| A2C | 5 | 0 - 56 % | 26 % |
-| DQN | 5 | 0 % | 0 % |
-| Double DQN | 5 | 0 % | 0 % |
-| Hand-written dodger | - | - | 80 % |
-| Random | - | - | 0 % |
+| Method | Win rate | 95 % interval over seeds |
+|---|---|---|
+| **PPO** | **96.2 %** | 95 - 97 % |
+| Munchausen DQN | 82.8 % | 76 - 90 % |
+| A2C (entropy bonus, normalized advantages) | 64.8 % | 53 - 77 % |
+| DQN | 30.6 % | 27 - 37 % |
+| Double DQN | 23.0 % | 17 - 28 % |
+| A2C (standard) | 11.4 % | 0 - 27 % |
 
-PPO is the only method that learns to dodge and win. Full experiments, diagnoses and figures:
-[`report/REPORT.md`](report/REPORT.md); raw CSV / JSON of every run: [`report/data/`](report/data).
+![Learning curves](report/figures/v1_level3_learning_curves.png)
+
+All experiments and their limits: [`report/REPORT.md`](report/REPORT.md) (this comparison is in section 36).
 
 ## Quick start
 
+With [uv](https://docs.astral.sh/uv/):
+
 ```bash
+git clone -b v1 https://github.com/cad0m/gym-soulslike-boss.git
+cd gym-soulslike-boss
 uv venv --python 3.12 .venv
 uv pip install -r requirements.txt
-source .venv/bin/activate              # Windows: .venv\Scripts\activate
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 
-python play.py                         # play it yourself
-python boss_env.py                     # environment check + random agent + speed
+python play.py                   # fight the boss yourself
 ```
 
 ```python
 from boss_env import BossFightEnv
 
-env = BossFightEnv()                   # render_mode="human" or "rgb_array"
+env = BossFightEnv(level=3)      # render_mode="human" to watch
 obs, info = env.reset(seed=0)
 obs, reward, terminated, truncated, info = env.step(env.action_space.sample())
 ```
+
+## The fight
+
+| Boss attack | Your answer |
+|---|---|
+| **Slam:** burns a circle on your spot | Walk out |
+| **Quake:** cracks the ground around him | Walk into a gap |
+| **Lunge:** follows you until the hit | Roll at the right time: it also stuns him |
+
+| | |
+|---|---|
+| **Observation** | 44 numbers in [-1, 1]: positions, health, stamina, current attack and its progress |
+| **Actions** | 19: idle, move (8 directions), roll (8 directions), attack, heal |
+| **Reward** | share of the boss's health removed, +1 win, -1 loss, -0.001 per step |
+| **Levels** | 1: slam and quake. 2: adds a lunge with fixed timing. 3: random lunge timing (default) |
 
 ## Train
 
 ```bash
 cd implementation
-python baselines.py                    # random and rule-based agents
-python ppo.py --seed 0 --steps 4000000
-python a2c.py --seed 0 --steps 4000000
-python dqn.py --seed 0 --steps 4000000 # --double for Double DQN
-python plot.py                         # learning curves
-python record.py checkpoints/ppo_seed0_best.pt
-bash run_all.sh 4000000 3              # all 4 methods x 3 seeds
+python ppo.py --steps 8000000 --seed 0
+python a2c.py --steps 8000000 --seed 0 --entropy-coef 0.01 --normalize-adv
+python dqn.py --steps 8000000 --seed 0 --n-step 3 --raw-inputs                      # --double for Double DQN
+python dqn.py --steps 8000000 --seed 0 --n-step 3 --munchausen 0.01 --buffer 1000000
+
+python record.py checkpoints/ppo_v1_seed0_final.pt   # GIF of one fight
+python audit.py                                      # 17 checks of the game design
 ```
-
-Results go to `implementation/results/`, `checkpoints/`, `gifs/` and `logs/`.
-
-## The environment
-
-| | |
-|---|---|
-| Observation | 29 floats in [-1, 1]: positions, HP, stamina, flasks, boss state, attack type, wind-up progress, aim |
-| Actions | 19: idle, move (8 directions), roll (8 directions), attack, heal |
-| Reward | (boss HP lost - player HP lost) / 100 per step, +1 win, -1 death, -0.001 per step |
-| Episode | ends on a win or a death, or after 90 s (1350 steps); 4 game frames per step |
-
-| Boss attack | Telegraph | Damage |
-|---|---|---|
-| Slam | red circle filling up | 70 |
-| Sweep | red 130° cone | 56 |
-| Lunge | corridor that locks before the charge | 60 |
-
-The player has 100 HP and 2 flasks; the boss dies after 9 hits. Below half HP the boss attacks faster and chains
-attacks. 40 % of attacks are held a little longer than the telegraph shows, and this delay is hidden from the agent.
 
 ## Repository
 
 ```
-game.py            game rules (pure Python, 60 FPS, deterministic)
-boss_env.py        Gymnasium environment
-render.py, art.py  drawing (only for play and GIFs)
-play.py, bench.py  human play, speed test
-implementation/    DQN, A2C, PPO, baselines, plots, GIF recording, analysis scripts
-report/            REPORT.md, figures, data
+game.py          rules of the fight          implementation/  algorithms, baselines, audit
+boss_env.py      Gymnasium environment       report/          results, figures, data
+play.py          play it yourself            tests/           environment and algorithm tests
+expert.py        hand-written player         render.py        drawing
 ```
 
-## License
+## Paper
 
-MIT, see [`LICENSE`](LICENSE).
+*Learning to Fight: Value-Based and Actor-Critic Agents in a Souls-like Boss-Fight Environment.*
+Ayoub Erraouy, Hamza El Kaoui, Badr Hirchoua. AIMCE 2026, ENSAM Casablanca.
+
+The first version of the game (v0) and its results are on the [`main`](https://github.com/cad0m/gym-soulslike-boss/tree/main) branch.

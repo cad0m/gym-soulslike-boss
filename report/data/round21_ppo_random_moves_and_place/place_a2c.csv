@@ -1,0 +1,6 @@
+agent,wins_of_60,left,right,top,bottom,any
+a2c_v1_entropy0.01_seed0_final.pt,27,55.1,0.0,65.2,0.0,71.7
+a2c_v1_entropy0.01_seed1_final.pt,44,0.2,2.9,72.1,0.0,72.1
+a2c_v1_entropy0.01_seed2_final.pt,55,2.0,0.7,3.6,8.7,14.4
+a2c_v1_entropy0.01_seed3_final.pt,35,93.8,0.0,45.4,0.2,94.3
+a2c_v1_entropy0.01_seed4_final.pt,38,4.1,0.0,0.0,87.8,88.6

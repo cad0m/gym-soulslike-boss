@@ -1,6 +1,6 @@
 """A2C (Mnih et al., 2016).
 
-python a2c.py --seed 0 --steps 4000000 [--gamma 0.99] [--entropy-coef 0.01] [--normalize-adv]
+python a2c.py --seed 0 --steps 4000000 [--gamma 0.99] [--entropy-coef 0.01] [--normalize-adv] [--n-steps 20] [--n-envs 2]
 """
 
 import argparse
@@ -14,9 +14,10 @@ from common import N_ACTIONS, N_OBS, BossFightEnv, RunLog, actor_critic_init, av
 
 N_ENVS = 8  # fights played side by side
 N_STEPS = 5  # steps per fight in one rollout
-GAMMA = 0.997  # must match the env's shaping discount (boss_env.GAMMA)
+GAMMA = 0.997  # as boss_env.GAMMA
+LEVEL = 3  # fight difficulty, 1-3 (game.LEVELS)
 GAE_LAMBDA = 1.0
-LR = 7e-4
+LR = 7e-4  # at the start; linear decay to 0 at the end of the run, as in the A3C paper
 RMSPROP_ALPHA = 0.99  # RMSprop as in the A2C paper and the Stable-Baselines3 default
 RMSPROP_EPS = 1e-5
 # round-6 defaults; rounds 7-8 used --entropy-coef 0.01 --normalize-adv
@@ -24,7 +25,7 @@ ENTROPY_COEF = 0.0
 NORMALIZE_ADVANTAGES = False
 VALUE_COEF = 0.5
 MAX_GRAD_NORM = 0.5
-EVAL_EVERY = 25_000
+EVAL_EVERY = 100_000
 
 # extra CSV columns (means since the last evaluation)
 DIAGNOSTICS = ["policy_loss", "value_loss", "entropy", "grad_norm", "adv_abs_mean"]
@@ -46,7 +47,7 @@ def make_envs(seed):
     envs = []
     obs = np.zeros((N_ENVS, N_OBS), dtype=np.float32)
     for i in range(N_ENVS):
-        env = BossFightEnv(gamma=GAMMA)
+        env = BossFightEnv(level=LEVEL)
         obs[i], _ = env.reset(seed=seed * 1000 + i)
         envs.append(env)
     return envs, obs
@@ -131,7 +132,14 @@ def train(seed, total_steps):
     actor_critic_init(actor, critic)  # same init as PPO (Stable-Baselines3 uses it for both)
     parameters = list(actor.parameters()) + list(critic.parameters())
     optimizer = torch.optim.RMSprop(parameters, lr=LR, alpha=RMSPROP_ALPHA, eps=RMSPROP_EPS)
-    run = RunLog("a2c_v1" if GAMMA == 0.997 else f"a2c_v1_gamma{GAMMA}", seed, total_steps, DIAGNOSTICS, GAMMA)
+    name = "a2c_v1" if GAMMA == 0.997 else f"a2c_v1_gamma{GAMMA}"
+    if ENTROPY_COEF:
+        name += f"_entropy{ENTROPY_COEF}"
+    if N_STEPS != 5:
+        name += f"_n{N_STEPS}"
+    if N_ENVS != 8:
+        name += f"_envs{N_ENVS}"
+    run = RunLog(name, seed, total_steps, DIAGNOSTICS, GAMMA, LEVEL)
     envs, obs = make_envs(seed)
     rollout = Rollout()
     stats = []
@@ -141,6 +149,7 @@ def train(seed, total_steps):
     next_eval = EVAL_EVERY
     bar = tqdm(total=total_steps, desc=f"{run.name} seed {seed}", mininterval=2)
     while steps < total_steps:
+        optimizer.param_groups[0]["lr"] = LR * (1 - steps / total_steps)
         obs, finished = collect_rollout(envs, obs, actor, critic, rollout)
         steps += N_STEPS * N_ENVS
         episodes += finished
@@ -148,6 +157,9 @@ def train(seed, total_steps):
 
         advantages, returns = compute_gae(rollout, critic, obs)
         stats.append(a2c_update(actor, critic, optimizer, rollout, advantages, returns))
+        # after the update, so that a rollout is played and learned with the same statistics
+        for net in (actor, critic):
+            net.update_statistics(torch.from_numpy(rollout.obs.reshape(-1, N_OBS)))
 
         if steps >= next_eval or steps >= total_steps:
             next_eval += EVAL_EVERY
@@ -157,6 +169,7 @@ def train(seed, total_steps):
 
     settings = {name: value for name, value in globals().items() if name.isupper()}
     settings["total_steps"] = total_steps
+    settings["LR_SCHEDULE"] = "linear to 0"
     run.finish(actor, settings, envs[0].time_penalty, critic, stochastic=True)
 
 
@@ -165,10 +178,16 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--steps", type=int, default=1_000_000)
     parser.add_argument("--gamma", type=float, default=GAMMA)  # results go to a2c_v1_gamma<value>/ when not 0.997
-    parser.add_argument("--entropy-coef", type=float, default=ENTROPY_COEF)
+    parser.add_argument("--entropy-coef", type=float, default=ENTROPY_COEF)  # results go to a2c_v1_entropy<value>/ when not 0
     parser.add_argument("--normalize-adv", action="store_true")
+    parser.add_argument("--n-steps", type=int, default=N_STEPS)  # results go to a2c_v1..._n<steps>/ when not 5
+    parser.add_argument("--n-envs", type=int, default=N_ENVS)  # ..._envs<fights>/ when not 8
+    parser.add_argument("--level", type=int, default=LEVEL, choices=[1, 2, 3])  # results go to <algo>_level<n>/ when not 3
     args = parser.parse_args()
     GAMMA = args.gamma
+    LEVEL = args.level
     ENTROPY_COEF = args.entropy_coef
     NORMALIZE_ADVANTAGES = args.normalize_adv
+    N_STEPS = args.n_steps
+    N_ENVS = args.n_envs
     train(args.seed, args.steps)

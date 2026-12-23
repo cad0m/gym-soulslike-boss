@@ -1,8 +1,10 @@
-"""Gymnasium environment around game.py (v1): 19 discrete actions, 39 observations in [-1, 1], 4 game frames per step.
+"""Gymnasium environment around game.py (v1): 19 discrete actions, 44 observations in [-1, 1], 4 game frames per step.
 
-Reward: potential-based shaping gamma * phi(s') - phi(s), phi = player HP / 100 - boss HP / BOSS_HP (0 at the start,
-0 at the end), plus +1 for a win, -1 for a death or the 90 s timeout, minus time_penalty per step. gamma must be the
-agent's discount factor. Every fight end (win, death, timeout) is terminated=True; truncated is never used.
+Reward: the share of the boss's HP removed in the step, +1 for a win, -1 for a death
+or the 90 s limit, minus time_penalty per step. Every fight end is terminated=True; truncated is never
+used. The 90 s limit is only a safety stop: a player who does not hurt the boss burns to death long before (game.py).
+The observation shows the real kind of the attack and its real progress; only his next choices are unknown.
+level: 1-3 (game.LEVELS), 3 = the full fight.
 """
 
 import math
@@ -15,7 +17,7 @@ import game as g
 
 FRAME_SKIP = 4
 MAX_SECONDS = 90
-GAMMA = 0.997  # default discount: the shaping is only policy-invariant when it equals the agent's
+GAMMA = 0.997  # recommended discount: a fight lasts about 650 steps, 0.99 hardly sees its end
 TIME_PENALTY = 0.001
 DIAGONAL = math.hypot(g.W, g.H)
 
@@ -43,7 +45,7 @@ ACTION_NAMES.append("attack")
 ACTION_NAMES.append("heal")
 
 BOSS_STATES = ["idle", "wind", "release", "attack", "stagger"]
-KIND_NAMES = ["slam", "sweep", "lunge"]
+KIND_NAMES = ["slam", "quake", "lunge"]
 
 OBS_NAMES = [
     "player x",
@@ -71,10 +73,11 @@ OBS_NAMES = [
     "boss attack",
     "boss stagger",
     "kind slam",
-    "kind sweep",
+    "kind quake",
     "kind lunge",
     "wind progress",
-    "release left",
+    "release progress",
+    "release time",
     "stagger left",
     "target dx",
     "target dy",
@@ -82,16 +85,26 @@ OBS_NAMES = [
     "aim y",
     "release start dx",
     "release start dy",
-    "poise",
+    "crack left 1",
+    "crack left 2",
+    "crack right 1",
+    "crack right 2",
     "string left",
+    "calm",
     "time left",
 ]
 OBS = {name: i for i, name in enumerate(OBS_NAMES)}  # observation index by name
 
 
-def potential(s):
-    """phi(s): how far ahead the player is, 0 at the start of every fight."""
-    return s.hp / g.PLAYER_HP - s.boss_hp / g.BOSS_HP
+def nearest_cracks(s):
+    """The two nearest cracks of a quake on each side of the player: signed angles around the boss, over pi."""
+    if s.boss_kind != "quake" or s.boss_state not in ("release", "attack"):
+        return [0.0] * 4
+    bearing = math.atan2(s.py - s.by, s.px - s.bx)
+    turns = sorted((angle - bearing + math.pi) % (2 * math.pi) - math.pi for angle in s.cracks)
+    left = [t / math.pi for t in turns if t >= 0] + [1.0, 1.0]
+    right = [t / math.pi for t in reversed(turns) if t < 0] + [-1.0, -1.0]
+    return left[:2] + right[:2]
 
 
 def action_mask(s):
@@ -102,7 +115,8 @@ def action_mask(s):
     roll_next, drink_next = max(0, s.roll - 1), max(0, s.drink - 1)
     can_roll = roll_next > 0 or (drink_next == 0 and s.stamina >= g.ROLL_COST)
     can_attack = not busy and s.stamina >= g.ATTACK_COST
-    can_heal = not busy and s.flasks > 0 and s.hp < g.PLAYER_HP
+    burns = s.calm >= g.BURN_AFTER and (s.calm + 1) % g.BURN_EVERY == 0  # counted before the drink press is read
+    can_heal = not busy and s.flasks > 0 and s.hp - burns < g.PLAYER_HP
     return [True] * 9 + [can_roll] * 8 + [can_attack, can_heal]
 
 
@@ -110,16 +124,17 @@ class BossFightEnv(gym.Env):
     metadata = {"render_modes": ["human", "rgb_array"], "render_fps": g.FPS // FRAME_SKIP}
     version = "v1"
 
-    def __init__(self, render_mode=None, gamma=GAMMA, time_penalty=TIME_PENALTY):
+    def __init__(self, render_mode=None, level=g.FULL_FIGHT, time_penalty=TIME_PENALTY):
+        if level not in g.LEVELS:
+            raise ValueError(f"level must be one of {list(g.LEVELS)}, got {level!r}")
         self.render_mode = render_mode
-        self.gamma = gamma
+        self.level = level
         self.time_penalty = time_penalty
         self.action_space = spaces.Discrete(len(ACTIONS))
         self.observation_space = spaces.Box(-1.0, 1.0, shape=(len(OBS_NAMES),), dtype=np.float32)
         self.max_steps = MAX_SECONDS * g.FPS // FRAME_SKIP
         self.s = None
         self.steps = 0
-        self.perfect_dodges = 0
         self.done = False
         self.renderer = None
         self.screen = None
@@ -127,9 +142,8 @@ class BossFightEnv(gym.Env):
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
         game_seed = int(self.np_random.integers(0, 2**31 - 1))
-        self.s = g.new_game(game_seed)
+        self.s = g.new_game(game_seed, self.level)
         self.steps = 0
-        self.perfect_dodges = 0
         self.done = False
         if self.renderer is not None:
             self.renderer.reset()
@@ -149,26 +163,22 @@ class BossFightEnv(gym.Env):
             raise ValueError(f"action must be in 0-{len(ACTIONS) - 1}, got {action}")
         s = self.s
         move_x, move_y, roll, attack, heal = ACTIONS[action]
-        phi_before = potential(s)
+        boss_hp = s.boss_hp
 
         for frame in range(FRAME_SKIP):
-            poise, state = s.poise, s.boss_state
             if frame == 0:
                 g.update(s, move_x, move_y, roll, attack, heal)
             else:
                 g.update(s, move_x, move_y, False, False, False)
-            if s.poise == poise + 1 or (s.boss_state == "stagger" and state != "stagger"):
-                self.perfect_dodges += 1
             if s.result:
                 break
         self.steps += 1
 
         timeout = not s.result and self.steps >= self.max_steps
         terminated = bool(s.result) or timeout
-        if terminated:  # phi of the end state counts as 0, so the shaping sums to 0 over the fight
-            reward = -phi_before - self.time_penalty + (1.0 if s.result == "victory" else -1.0)
-        else:
-            reward = self.gamma * potential(s) - phi_before - self.time_penalty
+        reward = (boss_hp - s.boss_hp) / g.BOSS_HP - self.time_penalty
+        if terminated:
+            reward += 1.0 if s.result == "victory" else -1.0
         self.done = terminated
         if self.render_mode == "human":
             self.render()
@@ -186,6 +196,7 @@ class BossFightEnv(gym.Env):
             kind[KIND_NAMES.index(s.boss_kind)] = 1.0
         timer = max(0, s.boss_timer) / s.boss_timer_total if s.boss_timer_total > 0 else 0.0
         rolling = s.roll > 0
+        released = s.boss_state == "release"
 
         obs = [
             s.px / g.W,
@@ -209,8 +220,9 @@ class BossFightEnv(gym.Env):
             1.0 if g.phase(s) == 2 else 0.0,
             *state,
             *kind,
-            1 - timer if s.boss_state == "wind" else 0.0,  # steady fill over the longest possible tell
-            timer if s.boss_state == "release" else 0.0,  # exact countdown to the hit
+            1 - timer if s.boss_state == "wind" else 0.0,  # 1 = the release starts
+            g.release_progress(s) if released else 0.0,  # 1 = the hit
+            (s.boss_timer_total - s.boss_timer) / g.LONGEST_RELEASE if released else 0.0,  # time since the release began
             timer if s.boss_state == "stagger" else 0.0,
             (s.tx - s.px) / g.W if attacking else 0.0,
             (s.ty - s.py) / g.H if attacking else 0.0,
@@ -218,8 +230,9 @@ class BossFightEnv(gym.Env):
             s.ay if attacking else 0.0,
             (s.sx - s.px) / g.W if attacking else 0.0,
             (s.sy - s.py) / g.H if attacking else 0.0,
-            s.poise / g.POISE_BREAK,
+            *nearest_cracks(s),
             s.string_left / g.STRING_LENGTH,
+            s.calm / g.BURN_AFTER,  # 1 = burning until the next hit on him
             1 - self.steps / self.max_steps,
         ]
         return np.clip(np.array(obs, dtype=np.float32), -1.0, 1.0)
@@ -233,7 +246,6 @@ class BossFightEnv(gym.Env):
             "boss_hp": s.boss_hp,
             "frame": s.frame,
             "time_left": 1 - self.steps / self.max_steps,
-            "perfect_dodges": self.perfect_dodges,
             "action_mask": np.array(action_mask(s)),
         }
 

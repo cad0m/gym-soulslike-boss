@@ -23,3 +23,6 @@ ruff.toml
 implementation/analysis/first_win.py
 implementation/run_all.ps1
 report/data/**/*.png
+
+# recordings of our own fights (play.py writes them)
+playtests/

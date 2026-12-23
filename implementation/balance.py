@@ -7,7 +7,6 @@ import math
 
 import numpy as np
 
-import baselines
 from baselines import direction_index, rule_based
 from common import TEST_EPISODES, TEST_SEED, BossFightEnv, g
 
@@ -15,9 +14,6 @@ from boss_env import OBS
 
 KNOBS = [
     "BOSS_HP",
-    "SLAM_DAMAGE",
-    "LUNGE_DAMAGE",
-    "SWEEP_DAMAGE",
     "RECOVER_MIN",
     "RECOVER_MAX",
     "HEAL_AMOUNT",
@@ -28,6 +24,7 @@ KNOBS = [
     "ROLL_IFRAMES",
 ]
 DEFAULT = {name: getattr(g, name) for name in KNOBS}
+DEFAULT_DAMAGE = dict(g.DAMAGE)
 
 
 def face_tank(heal_at=0.5):
@@ -78,13 +75,12 @@ def apply(damage=1.0, recovery=1.0, **constants):
     """Reset every knob to its game.py value, then scale boss damage / recovery and set the given constants."""
     for name, value in DEFAULT.items():
         setattr(g, name, value)
-    for name in ["SLAM_DAMAGE", "LUNGE_DAMAGE", "SWEEP_DAMAGE"]:
-        setattr(g, name, round(DEFAULT[name] * damage))
+    for kind, value in DEFAULT_DAMAGE.items():
+        g.DAMAGE[kind] = round(value * damage)
     g.RECOVER_MIN = round(DEFAULT["RECOVER_MIN"] * recovery)
     g.RECOVER_MAX = round(DEFAULT["RECOVER_MAX"] * recovery)
     for name, value in constants.items():
         setattr(g, name, value)
-    baselines.ROLL_WHEN = (g.ROLL_IFRAMES - 2) / g.FPS  # the rule-based agent follows the i-frame change
 
 
 def play(policy):

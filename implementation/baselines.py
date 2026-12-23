@@ -9,10 +9,8 @@ import os
 
 import numpy as np
 
-from common import N_ACTIONS, RESULTS, TEST_EPISODES, TEST_SEED, evaluate, g
+from common import N_ACTIONS, RESULTS, TEST_EPISODES, TEST_SEED, evaluate
 from expert import Expert
-
-from boss_env import BOSS_STATES, KIND_NAMES, OBS
 
 
 def direction_index(dx, dy):
@@ -21,45 +19,9 @@ def direction_index(dx, dy):
     return round(angle / (math.pi / 4)) % 8
 
 
-def decode(obs):
-    """Rebuild, from one observation, every State field expert.py reads (so it plays from the observation only)."""
-
-    def o(name):
-        return float(obs[OBS[name]])
-
-    s = g.State(rng=None)
-    s.px, s.py = o("player x") * g.W, o("player y") * g.H
-    s.hp = round(o("player hp") * g.PLAYER_HP)
-    s.stamina = o("stamina") * g.MAX_STAMINA
-    s.flasks = round(o("flasks") * g.FLASKS)
-    s.roll = round(o("rolling (fraction left)") * g.ROLL_FRAMES)
-    s.attack = round(o("attacking (fraction left)") * g.ATTACK_FRAMES)
-    s.drink = round(o("drinking (fraction left)") * g.DRINK_FRAMES)
-    s.bx, s.by = s.px + o("boss dx") * g.W, s.py + o("boss dy") * g.H
-    s.boss_hp = round(o("boss hp") * g.BOSS_HP)
-    s.boss_state = BOSS_STATES[int(np.argmax(obs[OBS["boss idle"] : OBS["boss stagger"] + 1]))]
-    kinds = obs[OBS["kind slam"] : OBS["kind lunge"] + 1]
-    if kinds.max() > 0:
-        s.boss_kind = KIND_NAMES[int(np.argmax(kinds))]
-    if s.boss_state == "release":
-        s.boss_timer_total = g.KINDS[s.boss_kind][2]
-        s.boss_timer = round(o("release left") * s.boss_timer_total)
-    s.tx, s.ty = s.px + o("target dx") * g.W, s.py + o("target dy") * g.H
-    s.ax, s.ay = o("aim x"), o("aim y")
-    s.sx, s.sy = s.px + o("release start dx") * g.W, s.py + o("release start dy") * g.H
-    return s
-
-
 def expert_policy():
-    """The rule-based reference player (expert.py), reading only the observation."""
-    player = Expert()
-
-    def policy(obs):
-        if obs[OBS["time left"]] == 1.0:  # first observation of a fight
-            player.reset()
-        return player.act(decode(obs))
-
-    return policy
+    """A new rule-based reference player (expert.py). It reads only the observation."""
+    return Expert().act
 
 
 rule_based = expert_policy()

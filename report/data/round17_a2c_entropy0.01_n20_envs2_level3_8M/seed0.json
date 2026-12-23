@@ -1,0 +1,65 @@
+{
+  "algo": "a2c_v1_entropy0.01_n20_envs2",
+  "seed": 0,
+  "env_version": "v1",
+  "level": 3,
+  "gamma": 0.997,
+  "time_penalty": 0.001,
+  "game_py_sha256": "d7b4568ceba3",
+  "boss_env_py_sha256": "bb757546c040",
+  "versions": {
+    "python": "3.12.13",
+    "torch": "2.15.0+cpu",
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0"
+  },
+  "date": "2026-12-22 08:20",
+  "settings": {
+    "N_ACTIONS": 19,
+    "N_OBS": 44,
+    "N_ENVS": 2,
+    "N_STEPS": 20,
+    "GAMMA": 0.997,
+    "LEVEL": 3,
+    "GAE_LAMBDA": 1.0,
+    "LR": 0.0007,
+    "RMSPROP_ALPHA": 0.99,
+    "RMSPROP_EPS": 1e-05,
+    "ENTROPY_COEF": 0.01,
+    "NORMALIZE_ADVANTAGES": true,
+    "VALUE_COEF": 0.5,
+    "MAX_GRAD_NORM": 0.5,
+    "EVAL_EVERY": 100000,
+    "DIAGNOSTICS": [
+      "policy_loss",
+      "value_loss",
+      "entropy",
+      "grad_norm",
+      "adv_abs_mean"
+    ],
+    "total_steps": 8000000,
+    "LR_SCHEDULE": "linear to 0"
+  },
+  "test": {
+    "best": {
+      "win_rate": 0.24,
+      "mean_return": -0.11241000000000025,
+      "boss_hp_left": 68.16
+    },
+    "best_sampled": {
+      "win_rate": 0.1,
+      "mean_return": -0.4488200000000003,
+      "boss_hp_left": 85.08
+    },
+    "final": {
+      "win_rate": 0.14,
+      "mean_return": -0.3406700000000003,
+      "boss_hp_left": 75.72
+    },
+    "final_sampled": {
+      "win_rate": 0.2,
+      "mean_return": -0.22536000000000025,
+      "boss_hp_left": 73.92
+    }
+  }
+}

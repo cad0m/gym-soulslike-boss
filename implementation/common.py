@@ -23,14 +23,14 @@ import boss_env  # noqa: E402
 import game as g  # noqa: E402
 from boss_env import ACTIONS, GAMMA, OBS_NAMES, BossFightEnv  # noqa: E402
 
-N_OBS = len(OBS_NAMES)  # 29
+N_OBS = len(OBS_NAMES)
 N_ACTIONS = len(ACTIONS)  # 19
 HERE = os.path.dirname(os.path.abspath(__file__))
 RESULTS = os.path.join(HERE, "results")
 CHECKPOINTS = os.path.join(HERE, "checkpoints")
 
-EVAL_EPISODES = 20
-EVAL_SEED = 100_000  # eval fights: seeds 100000-100019
+EVAL_EPISODES = 100  # with 20, picking the best checkpoint was mostly luck (report sec. 28)
+EVAL_SEED = 100_000  # eval fights: seeds 100000-100099
 TEST_EPISODES = 100
 TEST_SEED = 200_000  # test fights: never used for training or checkpoint selection
 
@@ -57,9 +57,9 @@ def sampled(net, seed=0):
     return policy
 
 
-def evaluate(policy, episodes=EVAL_EPISODES, first_seed=EVAL_SEED, gamma=GAMMA):
+def evaluate(policy, episodes=EVAL_EPISODES, first_seed=EVAL_SEED, level=g.FULL_FIGHT):
     """Play fights first_seed .. first_seed + episodes - 1. Returns win rate, mean return, mean boss HP left."""
-    env = BossFightEnv(gamma=gamma)
+    env = BossFightEnv(level=level)
     wins = 0
     returns = []
     boss_hp = []
@@ -82,8 +82,9 @@ class RunLog:
 
     COLUMNS = ["env_steps", "win_rate", "mean_return", "boss_hp_left", "train_episodes", "seconds"]
 
-    def __init__(self, algo, seed, total_steps, extra_columns=(), gamma=GAMMA):
-        self.name = algo
+    def __init__(self, algo, seed, total_steps, extra_columns=(), gamma=GAMMA, level=g.FULL_FIGHT):
+        self.name = algo if level == g.FULL_FIGHT else f"{algo}_level{level}"  # one results folder per level
+        self.level = level
         self.seed = seed
         self.gamma = gamma
         self.extra_columns = list(extra_columns)
@@ -94,11 +95,14 @@ class RunLog:
 
         os.makedirs(os.path.join(RESULTS, self.name), exist_ok=True)
         self.csv_path = os.path.join(RESULTS, self.name, f"seed{seed}.csv")
+        for path in (self.csv_path, os.path.join(CHECKPOINTS, f"{self.name}_seed{seed}_best.pt")):
+            if os.path.exists(path):
+                raise SystemExit(f"{path} already exists: move the old run (results and checkpoints) first")
         with open(self.csv_path, "w", newline="") as f:
             csv.writer(f).writerow(self.COLUMNS + self.extra_columns)
 
     def evaluate(self, net, step, episodes, extra=None, critic=None):
-        win_rate, mean_return, boss_hp = evaluate(greedy(net), gamma=self.gamma)
+        win_rate, mean_return, boss_hp = evaluate(greedy(net), level=self.level)
         seconds = round(time.perf_counter() - self.start, 1)
         extra = extra or {}
         diagnostics = [round(extra.get(name, float("nan")), 5) for name in self.extra_columns]
@@ -131,13 +135,14 @@ class RunLog:
         for label, tested in [("best", best_net), ("final", net)]:
             policies = [(label, greedy(tested))] + ([(label + "_sampled", sampled(tested))] if stochastic else [])
             for name, policy in policies:
-                win_rate, mean_return, boss_hp = evaluate(policy, TEST_EPISODES, TEST_SEED, self.gamma)
+                win_rate, mean_return, boss_hp = evaluate(policy, TEST_EPISODES, TEST_SEED, self.level)
                 test[name] = {"win_rate": win_rate, "mean_return": mean_return, "boss_hp_left": boss_hp}
 
         summary = {
             "algo": self.name,
             "seed": self.seed,
             "env_version": BossFightEnv.version,
+            "level": self.level,
             "gamma": self.gamma,
             "time_penalty": time_penalty,
             "game_py_sha256": sha256(g.__file__),
@@ -174,8 +179,39 @@ def average(stats):
     return {name: float(np.mean([s[name] for s in stats])) for name in stats[0]}
 
 
+class NormalizedMLP(nn.Sequential):
+    """Standardizes its input with the mean and variance of the observations seen in training, then runs the layers.
+    The statistics are saved in the checkpoint; a checkpoint without them (before report sec. 28) gets raw inputs."""
+
+    def __init__(self, n_in, *layers):
+        super().__init__(*layers)
+        self.register_buffer("mean", torch.zeros(n_in))
+        self.register_buffer("var", torch.ones(n_in))
+        self.register_buffer("count", torch.zeros((), dtype=torch.float64))
+
+    def forward(self, x):
+        # std at least 0.01: an input that was constant so far must not explode when it first changes
+        return super().forward(((x - self.mean) / self.var.clamp(min=1e-4).sqrt()).clamp(-10, 10))
+
+    @torch.no_grad()
+    def update_statistics(self, obs):
+        """Merge a batch of observations (n, n_in) into the running mean and variance (Chan et al.)."""
+        n = len(obs)
+        total = self.count + n
+        delta = obs.mean(0) - self.mean
+        var = (self.var * self.count + obs.var(0, unbiased=False) * n + delta**2 * self.count * n / total) / total
+        self.mean += delta * n / total
+        self.var.copy_(var)
+        self.count.copy_(total)
+
+    def load_state_dict(self, state, *args, **kwargs):
+        raw = {"mean": torch.zeros_like(self.mean), "var": torch.ones_like(self.var), "count": self.count * 0}
+        return super().load_state_dict({**raw, **state}, *args, **kwargs)
+
+
 def mlp(n_in, n_out, hidden=256, activation=nn.ReLU):
-    return nn.Sequential(
+    return NormalizedMLP(
+        n_in,
         nn.Linear(n_in, hidden),
         activation(),
         nn.Linear(hidden, hidden),

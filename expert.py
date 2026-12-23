@@ -1,41 +1,41 @@
 """Rule-based expert: the hand-written reference player for the v1 boss fight.
 
-    python expert.py [fights] [first_seed]     win rate and fight stats (default 200 fights from seed 500000)
-    python expert.py --watch [seed]            watch it play
+    python expert.py [fights] [first_seed] [level]     win rate and fight stats (default 200 fights from seed 500000)
+    python expert.py --watch [seed] [level]            watch it play
 
-It plays under the same limits as the RL agents: the env's 19 actions (boss_env.ACTIONS), one decision every
-FRAME_SKIP frames, buttons pressed on the first frame only. It reads only what the observation shows or what anyone
-can learn from the rules:
-- positions, HP, stamina, jugs, its own slide / attack / drink frames;
-- the boss state, the attack kind, the tell progress, the release and stagger timers;
-- the marker point (tx, ty) and the aim (ax, ay);
-- the published rule constants in game.py (hitbox sizes, release lengths).
-It never reads the hidden tell length (boss_hold, boss_release_at) or the random generator. Where the boss stood when
-the release started is remembered from what it saw during the tell, not read from the State.
+It gets exactly what an RL agent gets: the observation, one of the env's 19 actions every 4 frames, and the published
+rule constants of game.py. It does not know his next attack or move, so it can fail like anyone else.
 
-How it wins:
-1. Never wastes a slide before the lock: the marker follows you, so it just stays close and hits him.
-2. On the release, if it is in the red shape, it slides so its i-frames cover the hit (a perfect dodge: stagger, x2).
-   It slides toward where it can punish: through him on a sweep, along the dash on a lunge, with room on a slam.
-3. Hits him whenever he is in reach and it still has stamina for the next slide (a slide cancels its own hit).
-4. Otherwise it keeps moving like a player: it circles him at punching distance and turns away from walls, so its
-   slide always has room. (Walking can't dodge in v1, by design: it is for positioning only.)
-5. Drinks only when it is safe: in a stagger, or far from him; it backs off slowly while drinking.
+How it wins, one answer per attack:
+1. Slam: walk out of the marked circle (a roll only if walking is too slow).
+2. Quake: read the cracks and walk into the nearest gap (a roll into one only if walking is too slow).
+3. Lunge: roll just before the hit, read from its progress.
+4. Hit him whenever he is in reach and nothing has to be dodged right now, but always keep the stamina of one roll.
+5. Rolling through a lunge stuns him: go back in and spend the stamina that will be back in time.
+6. Low on HP: drink while he is stunned, far away, or busy with a slam or quake that is already avoided.
+
+The switches of Expert remove one ability or add human limits; implementation/audit.py uses them to check that the
+fight needs every action.
 """
 
-import dataclasses
 import math
+import random
 import sys
 
-import game as g
-from boss_env import ACTIONS, FRAME_SKIP
+import numpy as np
 
-ROLL_AT = 10  # slide when the hit is this many frames away or fewer: then the i-frames always cover it
-REACH = 100  # attack when he is this close (the spoon reaches 110)
-DRINK_BELOW = 55  # HP under which it drinks when it is safe
-SAFE_DRINK_DISTANCE = 260
-ATTACK_RESERVE = g.ROLL_COST + g.ATTACK_COST  # stamina it keeps: the next slide plus one hit (tuned: 95 -> 100 %)
-STAGGER_RESERVE = 10  # stamina kept even while punishing a stagger: phase 2 attacks come back fast
+import game as g
+from boss_env import BOSS_STATES, KIND_NAMES, OBS, BossFightEnv
+
+ROLL_LEAD = 7.5  # roll when the lunge looks this many frames away: the middle of the i-frames
+REACH = 100  # attack when he is this close (the spoon reaches 110, in every direction)
+NEAR = 75  # walks up to this distance to punish him
+CRACK_MARGIN = 6  # px it keeps from the edge of a crack
+ROLL_LENGTH = g.ROLL_FRAMES * g.ROLL_SPEED * g.DT  # 182 px
+WALK = g.MOVE_SPEED * g.DT * 0.98  # px per frame, with a small margin
+SOONEST_LUNGE = round((g.RECOVER_MIN + g.LUNGE_TELL) * g.PHASE2_RATE) + 12  # frames from the end of a stun to the roll
+IDLE, ATTACK, HEAL = 0, 17, 18
+WAYS = [(math.cos(i * math.pi / 4), math.sin(i * math.pi / 4)) for i in range(8)]
 
 
 def direction_index(dx, dy):
@@ -63,134 +63,196 @@ def room(s, dx, dy):
     return min(limits) if limits else 1e9
 
 
+def decode(obs):
+    """What one observation shows, in game units. Returns (State with the visible fields, release progress 0-1,
+    frames since the release or the opening began)."""
+
+    def o(name):
+        return float(obs[OBS[name]])
+
+    s = g.State(rng=None)
+    s.px, s.py = o("player x") * g.W, o("player y") * g.H
+    s.hp = round(o("player hp") * g.PLAYER_HP)
+    s.stamina = o("stamina") * g.MAX_STAMINA
+    s.flasks = round(o("flasks") * g.FLASKS)
+    s.roll = round(o("rolling (fraction left)") * g.ROLL_FRAMES)
+    s.attack = round(o("attacking (fraction left)") * g.ATTACK_FRAMES)
+    s.drink = round(o("drinking (fraction left)") * g.DRINK_FRAMES)
+    s.bx, s.by = s.px + o("boss dx") * g.W, s.py + o("boss dy") * g.H
+    s.boss_state = BOSS_STATES[int(np.argmax(obs[OBS["boss idle"] : OBS["boss stagger"] + 1]))]
+    if s.boss_state in ("wind", "release", "attack"):
+        s.boss_kind = KIND_NAMES[int(np.argmax(obs[OBS["kind slam"] : OBS["kind lunge"] + 1]))]
+    s.tx, s.ty = s.px + o("target dx") * g.W, s.py + o("target dy") * g.H
+    if s.boss_kind == "quake" and s.boss_state in ("release", "attack"):
+        bearing = math.atan2(s.py - s.by, s.px - s.bx)
+        s.cracks = tuple(bearing + o(f"crack {side} {i}") * math.pi for side in ("left", "right") for i in (1, 2))
+    elapsed = round(o("release time") * g.LONGEST_RELEASE)
+    if s.boss_state == "stagger":
+        elapsed = round((1 - o("stagger left")) * g.STAGGER_FRAMES)
+    return s, o("release progress"), elapsed
+
+
 class Expert:
-    def __init__(self):
-        self.tell_spot = None  # where the boss stood during the tell (he doesn't move then)
-        self.side = 1  # which way it circles around him (1 or -1)
+    def __init__(self, walk=True, roll=True, attack=True, heal=True, greedy=False, reserve=True, see=None,
+                 roll_after=None, react=0, noise=0, seed=0):
+        """walk, roll, attack, heal: False removes that ability. greedy: swings whenever he is near, before
+        thinking of any dodge. reserve: keeps the stamina of one roll.
+        see: function (shown kind, guessed kind) -> the kind it believes.
+        roll_after: rolls a fixed number of frames after a lunge's release instead of judging it.
+        react, noise: human limits, in frames (mean delay to notice something new, spread of the roll timing)."""
+        self.walk, self.roll, self.attack, self.heal, self.greedy, self.reserve = walk, roll, attack, heal, greedy, reserve
+        self.see, self.roll_after = see, roll_after
+        self.react, self.noise = react, noise
+        self.rng = random.Random(seed)
+        self.reset()
 
     def reset(self):
-        self.tell_spot = None
-        self.side = 1
+        self.frame = 0
+        self.last_state = "idle"
+        self.guess = "slam"  # a blind guess of the attack kind
+        self.released_at = self.release_delay = 0  # frame of the last release, and how long it takes to notice it
+        self.timing = 0.0
 
-    def act(self, s):
-        """Return the env action index (0-18) for the current State."""
+    def delay(self):
+        return max(9, self.rng.gauss(self.react, 3)) if self.react else 0
+
+    def act(self, obs):
+        """Return the env action index (0-18) for one observation."""
+        if obs[OBS["time left"]] == 1.0:  # first observation of a fight
+            self.reset()
+        s, progress, elapsed = decode(obs)
+        action = self.decide(s, progress, elapsed)
+        self.last_state = s.boss_state
+        self.frame += 4
+        return action
+
+    def decide(self, s, progress, elapsed):
         dist = math.hypot(s.bx - s.px, s.by - s.py)
-        if s.boss_state == "wind":
-            self.tell_spot = (s.bx, s.by)
+        free = s.drink == s.roll == s.attack == 0
+        swing = self.attack and free and dist < REACH and s.stamina >= g.ATTACK_COST
+        if self.greedy and swing:
+            return ATTACK
+        safe = s.boss_state == "stagger" or (s.boss_state == "idle" and dist > 240)  # enough time to drink
+        if s.boss_state in ("wind", "release", "attack"):
+            kind = self.recognise(s)
+            noticed = s.boss_state != "wind" and self.frame - self.released_at >= self.release_delay
+            if s.boss_state == "release" and kind == "lunge":
+                return self.roll_through(s, dist, progress, elapsed, noticed)
+            if noticed:
+                dodge = self.leave_circle(s, elapsed) if kind == "slam" else self.find_gap(s, elapsed)
+                if dodge != IDLE:
+                    return dodge
+                safe = kind != "lunge" and s.boss_state == "release"
+                if not safe or dist > REACH:
+                    swing = False
+            # during the tell the target still follows the player, and the ground is not cracked: nothing to leave yet
 
-        # 1. the hit is coming: perfect dodge
-        if s.boss_state == "release" and self.tell_spot is not None:
-            locked = dataclasses.replace(s, sx=self.tell_spot[0], sy=self.tell_spot[1])
-            if g.in_hitbox(locked, s.px, s.py):
-                if s.boss_timer > ROLL_AT or s.roll > 0:
-                    return self.circle(s, dist)  # wait for the moment, still moving (walking can't escape it)
-                if s.stamina >= g.ROLL_COST and s.drink == 0:
-                    return slide(*self.punish_way(locked))
-                return self.circle(s, dist)
+        low = s.hp <= g.PLAYER_HP - g.HEAL_AMOUNT + 5
+        if self.heal and low and s.flasks and free and safe:
+            return HEAL
+        keep = g.ROLL_COST if self.reserve else 0
+        if s.boss_state == "stagger":  # nothing can hit the player: spend what comes back before his next lunge
+            back = g.STAGGER_FRAMES - elapsed - g.ATTACK_FRAMES + SOONEST_LUNGE
+            keep = max(0, keep - g.STAMINA_REGEN * g.DT * back)
+        if swing and s.stamina >= g.ATTACK_COST + keep:
+            return ATTACK
+        if s.boss_state in ("release", "attack"):
+            return IDLE  # out of danger: wait for the hit there
+        return self.approach(s, NEAR)
 
-        # 2. he is dizzy: punish (or drink, if low: the drink ends before his next hit can land)
-        if s.boss_state == "stagger":
-            if s.hp < DRINK_BELOW and s.flasks and s.roll == 0 and s.attack == 0 and s.drink == 0:
-                return 18
-            return self.fight(s, dist, reserve=STAGGER_RESERVE)
+    def recognise(self, s):
+        """The kind it believes this attack is."""
+        if s.boss_state == "wind" and self.last_state != "wind":
+            self.guess = self.rng.choice(KIND_NAMES)
+            self.timing = self.rng.gauss(0, 1)
+        if s.boss_state == "release" and self.last_state == "wind":
+            self.released_at, self.release_delay = self.frame, self.delay()
+        return self.see(s.boss_kind, self.guess) if self.see else s.boss_kind
 
-        # 3. far from him and low: drink now (he must walk back first)
-        if s.hp < DRINK_BELOW and s.flasks and s.drink == 0 and dist > SAFE_DRINK_DISTANCE:
-            if s.boss_state in ("idle", "attack"):
-                return 18
+    # ---------- the three answers ----------
+    def leave_circle(self, s, elapsed):
+        from_center = math.hypot(s.px - s.tx, s.py - s.ty)
+        if from_center >= g.SLAM_RADIUS + 13:
+            return IDLE
 
-        # 4. otherwise: stay close and hit, keeping one slide of stamina
-        return self.fight(s, dist, reserve=ATTACK_RESERVE)
+        def value(way):  # the way out: enough room before a wall, and away from the center
+            outward = (s.px - s.tx) * way[0] + (s.py - s.ty) * way[1]
+            return min(room(s, *way), g.SLAM_RADIUS + 45) + 0.45 * outward
 
-    def fight(self, s, dist, reserve):
-        if s.drink > 0:
-            return move(s.px - s.bx, s.py - s.by)  # back off slowly while drinking
-        if dist < REACH:
-            if s.attack == 0 and s.roll == 0 and s.stamina >= g.ATTACK_COST + reserve:
-                return 17
-            if s.attack > 0:
-                return 0  # finish the swing
-            return self.circle(s, dist)
+        way = max(WAYS, key=value)
+        left = g.SLAM_RELEASE - elapsed if s.boss_state == "release" else 0
+        too_slow = not self.walk or (g.SLAM_RADIUS + 1 - from_center) / WALK > left
+        if too_slow and (left <= 17 or not self.walk) and self.can_roll(s):
+            return slide(*way)
+        return self.step(*way)
+
+    def find_gap(self, s, elapsed):
+        if not g.on_crack(s, s.px, s.py, CRACK_MARGIN):
+            return IDLE
+        left = g.QUAKE_RELEASE - elapsed if s.boss_state == "release" else 0
+        walk = g.way_out(s, 60, CRACK_MARGIN) if self.walk else None
+        if (walk is None or walk[0] > left) and left > g.ROLL_FRAMES and self.can_roll(s):
+            for x, y in WAYS:
+                if room(s, x, y) > ROLL_LENGTH and not g.on_crack(s, s.px + x * ROLL_LENGTH, s.py + y * ROLL_LENGTH):
+                    return slide(x, y)
+        return self.step(walk[1], walk[2]) if walk else IDLE
+
+    def roll_through(self, s, dist, progress, elapsed, noticed):
+        if s.boss_state == "release" and noticed:
+            left = elapsed * (1 - progress) / progress if progress > 0 else 99  # frames to the hit
+            lead = min(20, max(1.5, ROLL_LEAD if self.noise == 0 else 5.5 + self.noise * self.timing))
+            now = left <= lead if self.roll_after is None else elapsed >= self.roll_after
+            if now and self.can_roll(s):
+                return slide(*max(WAYS, key=lambda way: min(room(s, *way), 190)))
+        return IDLE if dist < 240 else self.approach(s, 200)
+
+    # ---------- moving ----------
+    def can_roll(self, s):
+        return self.roll and s.roll == 0 and s.drink == 0 and s.stamina >= g.ROLL_COST
+
+    def step(self, dx, dy):
+        return move(dx, dy) if self.walk else IDLE
+
+    def approach(self, s, goal):
         dx, dy = s.bx - s.px, s.by - s.py
-        cx, cy = g.W / 2 - s.px, g.H / 2 - s.py
-        if min(s.px, s.py, g.W - s.px, g.H - s.py) < 90:  # don't get pinned on a wall
-            dx, dy = dx + cx * 0.5, dy + cy * 0.5
-        return move(dx, dy)
-
-    def circle(self, s, dist):
-        """Walk around him at about 80 px, turning back before a wall so the next slide has room."""
-        dx, dy = g.unit(s.bx - s.px, s.by - s.py)
-        side = (-dy * self.side, dx * self.side)
-        if room(s, *side) < 120:
-            self.side = -self.side
-            side = (-side[0], -side[1])
-        pull = (dist - 80) / 40  # closer than 80: step out a little; farther: step in
-        return move(side[0] + dx * pull, side[1] + dy * pull)
-
-    def punish_way(self, s):
-        """Direction of the perfect-dodge slide: any way is safe (i-frames), so pick the one that ends near him."""
-        if s.boss_kind == "sweep":
-            ex, ey = g.release_end(s)  # through him: you come out right behind his swing
-            way = (ex - s.px, ey - s.py)
-        elif s.boss_kind == "lunge":
-            way = (s.ax, s.ay)  # along the dash: he ends 40 px past the spot, you end closest to him
-        else:
-            way = (g.W / 2 - s.px, g.H / 2 - s.py)  # a slam lands on your spot: slide toward open space
-        if room(s, *way) < 60:  # a wall right there: take the side with the most room instead
-            dirs = [(math.cos(i * math.pi / 4), math.sin(i * math.pi / 4)) for i in range(8)]
-            way = max(dirs, key=lambda v: room(s, *v))
-        return way
+        dist = math.hypot(dx, dy)
+        if dist <= goal:
+            return IDLE
+        if not self.walk and s.stamina >= g.ROLL_COST * 2 and 100 < dist < ROLL_LENGTH + 80 and self.can_roll(s):
+            return slide(dx, dy)  # without walking, rolling is the only way in
+        return self.step(dx, dy)
 
 
-def play_fight(seed, watch=None):
-    """One fight, stepped exactly like BossFightEnv.step. Returns the final State and stats."""
-    s = g.new_game(seed)
-    expert = Expert()
-    perfect = hits = 0
-    limit = 90 * g.FPS
-    while not s.result and s.frame < limit:
-        move_x, move_y, roll, attack, heal = ACTIONS[expert.act(s)]
-        for frame in range(FRAME_SKIP):
-            before = s.boss_state
-            if frame == 0:
-                g.update(s, move_x, move_y, roll, attack, heal)
-            else:
-                g.update(s, move_x, move_y, False, False, False)
-            perfect += before == "release" and s.boss_state == "stagger"
-            hits += s.hurt == g.HURT_FLASH
-            if watch is not None:
-                watch(s)
-            if s.result:
-                break
-    return s, perfect, hits
-
-
-def evaluate(fights, first_seed):
-    wins = timeouts = 0
-    win_frames = perfect = hits = hp_left = 0
+def evaluate(fights, first_seed, level):
+    env = BossFightEnv(level=level)
+    player = Expert()
+    wins = timeouts = hits = 0
+    seconds, hp_left = [], []
     for i in range(fights):
-        s, p, h = play_fight(first_seed + i)
-        perfect += p
-        hits += h
-        if s.result == "victory":
+        obs, info = env.reset(seed=first_seed + i)
+        done = False
+        while not done:
+            hp = info["hp"]
+            obs, _, done, _, info = env.step(player.act(obs))
+            hits += hp - info["hp"] > 40  # a boss hit, not the burn
+        timeouts += info["result"] == "timeout"
+        if info["result"] == "victory":
             wins += 1
-            win_frames += s.frame
-            hp_left += s.hp
-        elif not s.result:
-            timeouts += 1
+            seconds.append(info["frame"] / g.FPS)
+            hp_left.append(info["hp"])
     rate = wins / fights
     z = 1.96  # 95 % Wilson interval
     centre = (rate + z * z / (2 * fights)) / (1 + z * z / fights)
     half = z * math.sqrt(rate * (1 - rate) / fights + z * z / (4 * fights * fights)) / (1 + z * z / fights)
-    print(f"expert, {fights} fights from seed {first_seed}")
+    print(f"expert, level {level}, {fights} fights from seed {first_seed}")
     print(f"  wins        {rate:6.1%}   (95 % interval {centre - half:.1%} - {centre + half:.1%})")
     print(f"  timeouts    {timeouts / fights:6.1%}")
     if wins:
-        print(f"  win time    {win_frames / wins / g.FPS:6.1f} s, HP left {hp_left / wins:5.1f}")
-    print(f"  per fight   {perfect / fights:5.1f} perfect dodges, {hits / fights:4.1f} hits taken")
+        print(f"  win time    {np.mean(seconds):6.1f} s, HP left {np.mean(hp_left):5.1f}")
+    print(f"  hits taken  {hits / fights:6.1f} per fight")
 
 
-def watch(seed):
+def watch(seed, level):
     import pygame
 
     import render
@@ -209,14 +271,26 @@ def watch(seed):
         pygame.display.flip()
         clock.tick(g.FPS)
 
-    s, _, _ = play_fight(seed, show)
-    for _ in range(120):  # let the end banner show
+    real_update = g.update
+
+    def update_and_show(s, *inputs):  # the env plays 4 frames per step: draw each of them
+        real_update(s, *inputs)
         show(s)
+
+    g.update = update_and_show
+    env = BossFightEnv(level=level)
+    obs, _ = env.reset(seed=seed)
+    player = Expert()
+    while not env.done:
+        obs, _, _, _, _ = env.step(player.act(obs))
+    for _ in range(120):  # let the end banner show
+        show(env.s)
 
 
 if __name__ == "__main__":
     args = sys.argv[1:]
     if args and args[0] == "--watch":
-        watch(int(args[1]) if len(args) > 1 else 500000)
+        watch(int(args[1]) if len(args) > 1 else 500000, int(args[2]) if len(args) > 2 else g.FULL_FIGHT)
     else:
-        evaluate(int(args[0]) if args else 200, int(args[1]) if len(args) > 1 else 500000)
+        numbers = [int(a) for a in args] + [200, 500000, g.FULL_FIGHT][len(args) :]
+        evaluate(*numbers)

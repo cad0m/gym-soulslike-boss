@@ -1,5 +1,7 @@
 # v1 environment design: reward, observation, episode end, actions (21 Dec 2026)
 
+> **Superseded on 21 Dec 2026** (reward, observation, rules): see `REPORT.md` section 26 and `boss_env.py`.
+
 This is the design for `boss_env.py` v1, on top of the frozen v1 game (`game.py` sha256 `341b7b06…`). Nothing is
 implemented yet. Sources: `ENV_AUDIT.md` (the v0 mistakes), the game hand-over, and the probe
 `private/audit_probes_2026-12-21/reward_probe.py` (100 fights, seeds 500000+, `game.py` only).

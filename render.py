@@ -76,9 +76,11 @@ def smooth(t):
 
 def boss_progress(s):
     """How far the boss is into its current state, from 0 to 1."""
+    if s.boss_state == "release":
+        return g.release_progress(s)
     if s.boss_timer_total <= 0:
         return 1.0
-    return 1 - max(0, s.boss_timer) / s.boss_timer_total  # stays at 1 while the boss holds a delayed attack
+    return 1 - max(0, s.boss_timer) / s.boss_timer_total
 
 
 def blit_rotated(dest, img, x, y, angle, scale=1.0):
@@ -154,6 +156,24 @@ def dashed(surf, points, color, width, offset, dash=14):
             walked += step
 
 
+CRACK_REACH = 1150  # px: longer than the arena
+
+
+def crack_shape(s, angle):
+    """Outline of one crack of the quake, exactly as wide as in game.on_crack."""
+    ux, uy = math.cos(angle), math.sin(angle)
+    near, far = g.CRACK_HALF_WIDTH, g.CRACK_HALF_WIDTH + g.CRACK_SPREAD * CRACK_REACH
+    corners = [(0, near), (CRACK_REACH, far), (CRACK_REACH, -far), (0, -near)]
+    return [local(s.bx, s.by, ux, uy, x, y) for x, y in corners]
+
+
+def crack_line(s, angle, reach):
+    """The jagged fissure in the middle of a crack, from him to reach (visual only)."""
+    ux, uy = math.cos(angle), math.sin(angle)
+    steps = max(1, int(reach // 28))
+    return [local(s.bx, s.by, ux, uy, k * 28, 9 * math.sin(k * 2.4 + angle * 40)) for k in range(steps + 1)]
+
+
 def star4(surf, x, y, size, color):
     """A four-point sparkle (the release glint)."""
     thin = size * 0.22
@@ -174,6 +194,7 @@ class Renderer:
     def __init__(self):
         self.world = pygame.Surface((g.W, g.H))
         self.flash_layer = pygame.Surface((g.W, g.H))
+        self.quake_layer = pygame.Surface((g.W, g.H), pygame.SRCALPHA)
         self.rng = random.Random()
         self.reset()
 
@@ -203,7 +224,6 @@ class Renderer:
         self.boss_angle = math.pi
         self.weapon_head = (0.0, 0.0)
         self.glint = 0  # frames left of the release glint
-        self.double_shown = False  # the "x2" line is shown once per stagger
         self.phase2_time = 0
         self.end_time = 0
 
@@ -258,7 +278,11 @@ class Renderer:
             self.shake = max(self.shake, 5)
             self.freeze = max(self.freeze, 4)
 
-        if s.hp < p.hp:
+        hit = s.hurt > p.hurt  # a boss hit (the burn also costs HP, but without the red flash)
+        if s.calm > g.BURN_AFTER >= p.calm:
+            self.callout(config.BURN, s.px, s.py - 60, art.EMBER_HOT, FONT_AR_ANNOUNCE, 70)
+
+        if hit:
             self.hp_lag_wait = 35
             self.burst(s.px, s.py, 26, 340, 28, 4, [art.HP_RED, art.HP_RED_LIGHT, (255, 210, 210)])
             self.shake = max(self.shake, 11)
@@ -271,29 +295,21 @@ class Renderer:
             self.burst(s.px, s.py, 30, 110, 50, 4, [(150, 255, 170), (255, 232, 150), WHITE], buoyancy=-260)
             self.heal_glow = 1.0
             self.callout(config.DRINK_DONE, s.px, s.py - 50, (170, 255, 180), FONT_AR_SMALL, 50)
-        if p.drink > 0 and s.drink == 0 and s.hp < p.hp:  # hit while drinking: the jug spills
+        if p.drink > 0 and s.drink == 0 and hit:  # hit while drinking: the jug spills
             self.oil.append([s.px, s.py, 30, 300, 300])
             self.burst(s.px, s.py, 24, 260, 30, 5, [art.OIL, art.OIL_LIGHT, art.OIL_DARK])
             self.callout(config.DRINK_SPILLED, s.px, s.py - 50, art.OIL_LIGHT)
         if p.boss_state == "idle" and s.boss_state == "wind" and s.drink > 0:
             self.callout(config.DRINK_PUNISH, s.bx, s.by - 110, (255, 120, 110))
 
-        broke = p.boss_state == "release" and s.boss_state == "stagger"
-        if broke or s.poise > p.poise:  # perfect dodge: his poise cracks, and breaks on the last crack
+        if s.boss_state == "stagger" and p.boss_state != "stagger":  # rolled through his lunge
             self.callout(config.PERFECT, s.px, s.py - 60, art.GOLD, FONT_AR_ANNOUNCE, 40)
-            count = 28 if broke else 14
-            for i in range(count):
-                angle = i / count * 2 * math.pi
-                self.burst(s.px + math.cos(angle) * 20, s.py + math.sin(angle) * 20, 1, 380, 26, 4, [art.GOLD, WHITE],
+            for i in range(20):
+                angle = i / 20 * 2 * math.pi
+                self.burst(s.bx + math.cos(angle) * 40, s.by + math.sin(angle) * 40, 1, 300, 26, 4, [art.GOLD, WHITE],
                            direction=angle, spread=0.05)
-            self.freeze = max(self.freeze, 8 if broke else 4)
-            if broke:
-                self.double_shown = False
-        if s.boss_state == "stagger" and p.boss_timer > g.STAGGER_FRAMES - 20 >= s.boss_timer:  # after "perfect" fades
+            self.freeze = max(self.freeze, 4)
             self.callout(config.STAGGER, s.bx, s.by - 90, (190, 220, 255))
-        if s.boss_hp < p.boss_hp and p.boss_state == "stagger" and not self.double_shown:
-            self.callout(config.DOUBLE, s.bx, s.by - 60, art.GOLD, FONT_AR_ANNOUNCE, 45)
-            self.double_shown = True
 
         if s.roll > 0 and p.roll == 0:
             back = math.atan2(-s.ry, -s.rx)
@@ -311,35 +327,29 @@ class Renderer:
                 self.callout(config.SLAM, s.tx, s.ty - 80, WHITE, FONT_AR_TITLE, 45)
                 self.burst(s.tx, s.ty, 46, 520, 34, 7, DUST)
                 self.burst(s.tx, s.ty, 20, 380, 40, 4, [art.EMBER, art.EMBER_HOT], buoyancy=-120)
-                self.decals.append([s.tx, s.ty, 78, 240, 240])
+                self.decals.append([s.tx, s.ty, g.SLAM_RADIUS - 7, 240, 240])
                 self.shake = max(self.shake, 15)
                 self.flash = max(self.flash, 0.35)
-            if s.boss_kind == "sweep":
-                aim = math.atan2(s.ay, s.ax)
-                self.burst(
-                    s.bx + s.ax * 90,
-                    s.by + s.ay * 90,
-                    30,
-                    420,
-                    26,
-                    5,
-                    [WHITE, art.EMBER_HOT] + DUST,
-                    direction=aim,
-                    spread=1.1,
-                )
-                self.shake = max(self.shake, 8)
+            if s.boss_kind == "quake":
+                self.burst(s.bx, s.by, 30, 420, 30, 7, DUST)
+                for angle in s.cracks:
+                    for x, y in crack_line(s, angle, 700)[3::3]:
+                        self.burst(x, y, 2, 160, 34, 5, [art.EMBER, art.EMBER_HOT] + DUST, buoyancy=-160)
+                self.shake = max(self.shake, 15)
+                self.flash = max(self.flash, 0.3)
             if s.boss_kind == "lunge":
                 back = math.atan2(-s.ay, -s.ax)
                 self.burst(s.bx, s.by, 18, 300, 26, 7, DUST, direction=back, spread=0.7)
                 self.shake = max(self.shake, 5)
 
-        if p.boss_state == "idle" and s.boss_state == "wind" and s.boss_kind == "slam" and not s.string_left:
-            self.callout(config.SLAM_TELL, s.bx, s.by - 80, (255, 200, 150))
-        if p.boss_state == "idle" and s.boss_state == "wind" and s.boss_kind == "sweep":
-            self.callout(config.SWEEP, s.bx, s.by - 80, (255, 220, 200))
-        if p.boss_state == "idle" and s.boss_state == "wind" and s.boss_kind == "lunge":
-            self.callout(config.LUNGE, s.bx, s.by - 80, (255, 120, 110))
-        if p.boss_state == "attack" and s.boss_state == "idle" and s.boss_timer_total > g.COMBO_GAP and not s.result:
+        if s.boss_state == "wind" != p.boss_state and not s.string_left:
+            line, color = {
+                "slam": (config.SLAM_TELL, (255, 200, 150)),
+                "quake": (config.QUAKE, (255, 190, 110)),
+                "lunge": (config.LUNGE, (255, 120, 110)),
+            }[s.boss_kind]
+            self.callout(line, s.bx, s.by - 80, color)
+        if p.boss_state == "stagger" and s.boss_state == "idle" and s.boss_timer_total > g.COMBO_GAP and not s.result:
             self.callout(config.RECOVER, s.bx + 40, s.by - 60, (190, 220, 255), FONT_AR_SMALL, 50)
             self.burst(s.bx + 30, s.by - 40, 1, 20, 40, 5, [(150, 200, 255)], buoyancy=200)  # sweat drop
 
@@ -351,7 +361,7 @@ class Renderer:
                 self.burst(s.bx, s.by, 1, 520, 40, 6, [art.EMBER, art.EMBER_HOT, WHITE], direction=angle, spread=0.04)
             self.shake = max(self.shake, 12)
 
-        if g.phase(p) == 1 and g.phase(s) == 2 and not s.result:
+        if g.phase(p) == 1 and g.phase(s) == 2 and self.phase2_time == 0 and not s.result:
             self.announce(config.PHASE2, art.EMBER_HOT)
             self.burst(s.bx, s.by, 80, 460, 60, 5, [art.EMBER, art.EMBER_HOT, (255, 240, 200)], buoyancy=-80)
             self.shake = max(self.shake, 16)
@@ -446,6 +456,9 @@ class Renderer:
                     [art.EMBER, art.EMBER_HOT, (255, 70, 30), (90, 86, 84)],
                     buoyancy=-260,
                 )  # charcoal sparks + ash
+        if s.calm > g.BURN_AFTER and not s.result:
+            self.red = max(self.red, 0.35)
+            self.burst(s.px, s.py, 2, 50, 34, 4, [art.EMBER, art.EMBER_HOT, (255, 70, 30)], buoyancy=-260)
         for x, y in art.TORCHES:
             if self.rng.random() < 0.06:
                 self.burst(x, y, 1, 30, 50, 2.5, [art.EMBER_HOT, art.EMBER], buoyancy=-200)
@@ -528,7 +541,7 @@ class Renderer:
                 if art.SLIDE:
                     ghost_tint = (90, 70, 0)
                 self.ghosts.append([tinted(knight_img, ghost_tint), s.px, s.py, 12, 12])
-            dashing = s.boss_state == "release" and (s.boss_kind != "slam" or g.slam_leaps(s))
+            dashing = s.boss_state == "release" and (s.boss_kind == "lunge" or s.boss_kind == "slam" and g.slam_leaps(s))
             if (dashing or (s.boss_state == "attack" and s.boss_kind == "lunge")) and boss_img is not None:
                 self.ghosts.append([tinted(boss_img, (60, 10, 0)), s.bx, s.by, 14, 14])
 
@@ -582,7 +595,7 @@ class Renderer:
         """The boss turns smoothly towards where it looks (visual only)."""
         if s.boss_state == "stagger":
             return
-        if s.boss_kind in ("sweep", "lunge") and s.boss_state in ("wind", "release", "attack"):
+        if s.boss_kind in ("quake", "lunge") and s.boss_state in ("wind", "release", "attack"):
             self.boss_angle = math.atan2(s.ay, s.ax)  # faces the target, which follows the player until the release
             return
         if s.boss_kind == "slam" and s.boss_state in ("release", "attack"):
@@ -600,17 +613,11 @@ class Renderer:
             fill_circle(self.world, x, y, 3.5 + flicker * 0.5, (255, 238, 190, 255))
 
     def danger_shape(self, s, scale, r_slam=None):
-        """Outline of the hitbox of the current attack (scale 1), drawn where the hit will be.
+        """Outline of the hitbox of a slam or a lunge (scale 1), drawn where the hit will be (quake: draw_quake).
         It uses the same helpers as game.in_hitbox, so the drawing is the hitbox. Smaller scales show progress."""
         if s.boss_kind == "slam":
             r = (r_slam or g.SLAM_RADIUS) * scale
             return [(s.tx + math.cos(i * math.pi / 24) * r, s.ty + math.sin(i * math.pi / 24) * r) for i in range(48)]
-        if s.boss_kind == "sweep":
-            ex, ey = g.release_end(s)  # where he will stand after his slide
-            aim = math.atan2(s.ay, s.ax)
-            half = g.SWEEP_HALF_ANGLE
-            r_out = g.SWEEP_INNER + 1 + (g.SWEEP_RANGE - g.SWEEP_INNER - 1) * scale
-            return arc_band(ex, ey, aim - half, aim + half, r_out, g.SWEEP_INNER)
         x, y = g.release_start(s)
         reach = math.hypot(s.tx - x, s.ty - y) + g.LUNGE_OVERSHOOT
         far = -g.LUNGE_BACK + (reach + g.LUNGE_BACK) * scale
@@ -618,13 +625,47 @@ class Renderer:
         corners = [(-g.LUNGE_BACK, r), (far, r), (far, -r), (-g.LUNGE_BACK, -r)]
         return [local(x, y, s.ax, s.ay, cx, cy) for cx, cy in corners]
 
+    def draw_quake(self, s, color, alpha, progress):
+        """The burst around him and the cracks: everything painted is hit, the bare ground between them is safe.
+        Lava runs along the cracks and reaches the end on the hit (progress 1)."""
+        layer = self.quake_layer
+        layer.fill((0, 0, 0, 0))
+        center = round(s.bx), round(s.by)
+        cracks = s.cracks if s.boss_state != "wind" else ()
+        for angle in cracks:
+            pygame.draw.polygon(layer, (*color, alpha), crack_shape(s, angle))
+        pygame.draw.circle(layer, (*color, alpha), center, g.QUAKE_CORE)
+        self.world.blit(layer, (0, 0))
+        for angle in cracks:
+            line = crack_line(s, angle, CRACK_REACH)
+            pygame.draw.lines(self.world, (40, 12, 8), False, line, 7)
+            lava = crack_line(s, angle, 60 + (CRACK_REACH - 60) * progress)
+            pygame.draw.lines(self.world, art.EMBER_HOT if s.boss_state == "attack" else art.EMBER, False, lava, 4)
+        circle = [local(s.bx, s.by, math.cos(k * math.pi / 24), math.sin(k * math.pi / 24), g.QUAKE_CORE, 0) for k in range(48)]
+        dashed(self.world, circle, color, 3, s.frame * 0.8)
+
     def draw_telegraph(self, s):
-        """Tell: thin crawling orange dashes, the shape follows the player (don't roll yet).
-        Release: thick solid red, locked; the red fill reaches the edge on the hit; white flash when it locks."""
-        if s.boss_state not in ("wind", "release") or s.result:
+        """Tell: thin crawling orange dashes, the shape follows the player (nothing to dodge yet).
+        Release: red. A slam is locked and its fill reaches the edge on the hit; a lunge still follows the player (red
+        dashes); a quake shows its cracks, the ground between them is safe. Bright red: the hitbox is active right now."""
+        if s.result:
             return
         world = self.world
+        if s.boss_state == "attack" and not s.boss_hit_done:
+            if s.boss_kind == "quake":
+                self.draw_quake(s, art.DANGER, 150, 1.0)
+            elif s.boss_kind == "slam":
+                fill_poly(world, self.danger_shape(s, 1.0), (*art.DANGER, 150))
+            return
+        if s.boss_state not in ("wind", "release"):
+            return
         progress = boss_progress(s)
+        if s.boss_kind == "quake":
+            if s.boss_state == "wind":  # only the burst around him is known: the cracks come with the release
+                self.draw_quake(s, art.TRACKING, 40, 0)
+            else:
+                self.draw_quake(s, art.DANGER, 75, progress)
+            return
         outline = self.danger_shape(s, 1.0)
         if s.boss_state == "wind":
             fill_poly(world, outline, (*art.TRACKING, 22))
@@ -637,11 +678,13 @@ class Renderer:
             fill_poly(world, outline, (*art.DANGER, 45))
             if progress > 0.05:
                 fill_poly(world, self.danger_shape(s, progress), (*art.DANGER, 70))
-            edge = art.DANGER
-            if s.boss_timer_total - s.boss_timer < 4:
-                edge = (255, 245, 235)  # it just locked
-            pygame.draw.lines(world, edge, True, outline, 5)
-            if s.boss_kind == "slam":
+            if s.boss_kind == "lunge":
+                dashed(world, outline, art.DANGER, 5, s.frame * 3)
+            else:
+                edge = art.DANGER
+                if s.boss_timer_total - s.boss_timer < 4:
+                    edge = (255, 245, 235)  # it just locked
+                pygame.draw.lines(world, edge, True, outline, 5)
                 pygame.draw.lines(world, edge, True, self.danger_shape(s, 1.0, 34), 3)
 
         if s.boss_kind == "lunge":
@@ -677,8 +720,9 @@ class Renderer:
                 hammer_angle = 0.6 + 2.3 * e
                 hammer_scale = 1 + 0.45 * e
                 scale += 0.06 * e
-            if s.boss_kind == "sweep":  # wind up to the right
+            if s.boss_kind == "quake":  # wind up to the right, before smashing the ground
                 hammer_angle = 0.6 + 1.5 * e
+                hammer_scale = 1 + 0.3 * e
                 lean = -5 * e
             if s.boss_kind == "lunge":  # lean back, hammer dragged behind
                 hammer_angle = 2.7
@@ -690,9 +734,10 @@ class Renderer:
                 hammer_angle = 0.05
                 hammer_scale = 1.25 - 0.2 * min(1.0, t * 4)
                 scale = 0.95 + 0.05 * min(1.0, t * 3)
-            if s.boss_kind == "sweep":
-                hammer_angle = 2.1 - 4.2 * ease_out(min(1.0, t * 1.8))
-                lean = 6
+            if s.boss_kind == "quake":
+                hammer_angle = 0.05
+                hammer_scale = 1.3 - 0.25 * min(1.0, t * 4)
+                lean = 8
             if s.boss_kind == "lunge":
                 hammer_angle = 2.9
                 hammer_behind = True
@@ -715,7 +760,7 @@ class Renderer:
             body = tinted(body, (int(80 * progress), int(28 * progress), 0))
         elif s.boss_state == "release":
             body = tinted(body, (110, 40, 0))
-        elif s.boss_state == "stagger":  # dizzy: pale blue, swaying
+        elif s.boss_state == "stagger":  # stunned: pale blue, swaying
             body = tinted(body, (40, 70, 120))
             cx += math.sin(s.frame * 0.25) * 4
 
@@ -761,7 +806,12 @@ class Renderer:
         if s.result:
             return
 
-        if s.boss_state == "stagger":  # three sfenj circle his head
+        if s.boss_state == "stagger":  # stunned: a gold ring drains with the time left, three sfenj circle his head
+            left = max(0, s.boss_timer) / s.boss_timer_total
+            if left > 0.05:
+                points = [(s.bx + math.cos(-math.pi / 2 + 2 * math.pi * left * i / 32) * 62,
+                           s.by + math.sin(-math.pi / 2 + 2 * math.pi * left * i / 32) * 62) for i in range(33)]
+                pygame.draw.lines(world, art.GOLD, False, points, 5)
             for i in range(3):
                 angle = s.frame * 0.12 + i * 2 * math.pi / 3
                 x = s.bx + math.cos(angle) * 30
@@ -816,14 +866,10 @@ class Renderer:
                 radius = g.SLAM_RADIUS * (0.7 + 0.45 * ease_out(t))
                 ring(world, s.tx, s.ty, radius, 7, (255, 210, 140, int(240 * fade)))
                 ring(world, s.tx, s.ty, radius * 0.75, 3, (255, 150, 80, int(160 * fade)))
-            if s.boss_kind == "sweep":
-                aim = math.atan2(s.ay, s.ax)
-                swing = ease_out(min(1.0, t * 1.8))
-                start = aim + g.SWEEP_HALF_ANGLE
-                end = start - 2 * g.SWEEP_HALF_ANGLE * swing
-                if swing > 0.05:
-                    band = arc_band(s.bx, s.by, start, end, g.SWEEP_RANGE, g.SWEEP_INNER, taper=True)
-                    fill_poly(world, band, (255, 225, 190, int(150 * fade)))
+            if s.boss_kind == "quake":
+                radius = g.QUAKE_CORE * (0.7 + 0.45 * ease_out(t))
+                ring(world, s.bx, s.by, radius, 8, (255, 225, 190, int(230 * fade)))
+                ring(world, s.bx, s.by, radius * 0.8, 3, (255, 150, 80, int(160 * fade)))
 
     def draw_lights(self, s):
         world = self.world
@@ -906,16 +952,11 @@ class Renderer:
         mx = x + w // 2
         my = y + 4
         pygame.draw.polygon(screen, art.GOLD, [(mx, my - 9), (mx + 5, my), (mx, my + 9), (mx - 5, my)])
-        # his poise: one sfenj per perfect dodge; when they are all lit, he is stunned
-        lit = g.POISE_BREAK if s.boss_state == "stagger" else s.poise
-        for i in range(g.POISE_BREAK):
-            px = mx + (i - (g.POISE_BREAK - 1) / 2) * 24
-            py = y - 16
-            pygame.draw.circle(screen, art.BAR_BG, (round(px), py), 10)
-            if i < lit and art.SFENJ is not None:
-                screen.blit(art.SFENJ, art.SFENJ.get_rect(center=(round(px), py)))
-            else:
-                pygame.draw.circle(screen, art.GOLD if i < lit else art.BAR_FRAME, (round(px), py), 7, 2)
+        # time since the last hit on him: when this bar is full, the player burns
+        calm = min(1.0, s.calm / g.BURN_AFTER)
+        if calm > 0.35:
+            color = art.EMBER_HOT if calm == 1 and s.frame % 16 < 8 else art.EMBER
+            self.bar(screen, mx - 80, y - 18, 160, 5, calm, 0, color, color)
 
     def draw_banner(self, s, screen):
         t = min(1.0, self.end_time / 70)
@@ -946,8 +987,8 @@ class Renderer:
             f"frame   {s.frame}  ({s.frame / g.FPS:.1f} s)",
             f"boss    {s.boss_state} / {s.boss_kind}",
             f"timer   {max(0, s.boss_timer)} / {s.boss_timer_total}",
-            f"hidden  +{s.boss_hold} tell frames",
-            f"phase   {g.phase(s)}",
+            f"phase   {g.phase(s)}   level {s.level}",
+            f"calm    {s.calm} / {g.BURN_AFTER}",
             f"dist    {dist:.0f}",
             f"roll    {s.roll}   attack {s.attack}",
             f"iframes {g.invincible(s)}",

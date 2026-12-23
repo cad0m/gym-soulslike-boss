@@ -1,0 +1,70 @@
+== double_dqn_v1_3step_raw_seed0_final 200 fights
+normal           wins  14.0%  time  28.9 s  far  31%  {'drinks': 1.72, 'hit slam': 0.33, 'burn hp': 25.05, 'roll steps': 39.42, 'boss dmg': 166.68, 'hit quake': 2.06, 'hit lunge': 0.52, 'died burn': 0.46, 'died lunge': 0.12, 'died quake': 0.23, 'died slam': 0.05}
+kind rotated     wins   0.0%  time   8.5 s  far  40%  {'drinks': 1.23, 'roll steps': 13.1, 'hit quake': 0.64, 'hit lunge': 1.24, 'died lunge': 0.24, 'boss dmg': 30.48, 'burn hp': 13.15, 'died burn': 0.52, 'hit slam': 0.57, 'died slam': 0.06, 'died quake': 0.18}
+progress hidden  wins   0.0%  time   9.5 s  far  42%  {'drinks': 1.52, 'burn hp': 13.57, 'roll steps': 10.58, 'boss dmg': 38.22, 'hit quake': 0.85, 'hit lunge': 1.52, 'died burn': 0.68, 'hit slam': 0.28, 'died quake': 0.07, 'died lunge': 0.2, 'died slam': 0.07}
+cracks hidden    wins   5.0%  time  24.4 s  far  30%  {'drinks': 1.68, 'hit slam': 0.31, 'burn hp': 21.93, 'roll steps': 42.27, 'boss dmg': 140.16, 'hit quake': 2.1, 'hit lunge': 0.56, 'died burn': 0.47, 'died lunge': 0.1, 'died quake': 0.32, 'died slam': 0.05}
+
+== implementation/checkpoints/double_dqn_v1_3step_raw_seed0_final.pt: {'dead': 40}
+   attacks            n    hit   free   late  early | late/avoided i-frames/avoided
+   slam             147    11%     1%    88%     0% |          99%               0%
+   quake            149    66%     0%    28%     6% |          82%               0%
+   lunge            194    12%     0%    88%     0% |         100%             100%
+   tell <= 24 f     287    25%     0%    72%     2% |          97%              31%
+   tell > 24 f      203    33%     0%    66%     1% |          98%              76%
+   all              490    28%     0%    70%     2% |          97%              48%
+== double_dqn_v1_3step_raw_seed1_final 200 fights
+normal           wins  26.0%  time  31.5 s  far  35%  {'drinks': 1.98, 'hit slam': 0.51, 'burn hp': 22.3, 'roll steps': 37.58, 'boss dmg': 209.04, 'hit lunge': 0.53, 'died burn': 0.44, 'hit quake': 1.97, 'died quake': 0.22, 'died lunge': 0.06, 'died slam': 0.02}
+kind rotated     wins   0.0%  time   9.3 s  far  56%  {'drinks': 1.33, 'burn hp': 19.36, 'roll steps': 13.13, 'boss dmg': 25.32, 'hit lunge': 1.23, 'died burn': 0.68, 'hit quake': 0.55, 'hit slam': 0.63, 'died slam': 0.03, 'died lunge': 0.16, 'died quake': 0.14}
+progress hidden  wins   0.0%  time   8.3 s  far  60%  {'drinks': 1.22, 'hit slam': 0.43, 'hit quake': 0.78, 'hit lunge': 1.18, 'died lunge': 0.22, 'burn hp': 19.02, 'boss dmg': 23.28, 'died burn': 0.72, 'roll steps': 3.37, 'died slam': 0.01, 'died quake': 0.06}
+cracks hidden    wins  13.0%  time  28.2 s  far  35%  {'drinks': 1.98, 'burn hp': 23.85, 'roll steps': 42.65, 'boss dmg': 184.38, 'hit quake': 2.12, 'hit lunge': 0.51, 'died quake': 0.36, 'died burn': 0.45, 'hit slam': 0.48, 'died lunge': 0.04, 'died slam': 0.01}
+
+== implementation/checkpoints/double_dqn_v1_3step_raw_seed1_final.pt: {'dead': 30, 'victory': 10}
+   attacks            n    hit   free   late  early | late/avoided i-frames/avoided
+   slam             202     7%     0%    92%     0% |          99%               0%
+   quake            161    58%     0%    37%     4% |          90%               1%
+   lunge            238    11%     0%    89%     0% |         100%             100%
+   tell <= 24 f     401    18%     0%    80%     2% |          98%              33%
+   tell > 24 f      200    30%     0%    69%     0% |          99%              76%
+   all              601    22%     0%    76%     1% |          98%              46%
+== double_dqn_v1_3step_raw_seed2_final 200 fights
+normal           wins  25.5%  time  36.8 s  far  31%  {'drinks': 1.98, 'hit slam': 0.77, 'burn hp': 27.63, 'roll steps': 56.05, 'boss dmg': 221.46, 'hit quake': 2.15, 'hit lunge': 0.24, 'died burn': 0.43, 'died slam': 0.04, 'died quake': 0.23, 'died lunge': 0.04}
+kind rotated     wins   0.0%  time  10.0 s  far  46%  {'drinks': 1.79, 'roll steps': 9.8, 'boss dmg': 24.72, 'hit lunge': 1.46, 'died lunge': 0.2, 'burn hp': 17.08, 'hit quake': 0.93, 'died burn': 0.57, 'hit slam': 0.72, 'died slam': 0.12, 'died quake': 0.1}
+progress hidden  wins   0.0%  time  10.0 s  far  44%  {'drinks': 1.73, 'burn hp': 15.97, 'roll steps': 4.35, 'boss dmg': 18.96, 'hit lunge': 1.69, 'died burn': 0.55, 'hit quake': 1.02, 'hit slam': 0.34, 'died lunge': 0.39, 'died quake': 0.05, 'died slam': 0.01}
+cracks hidden    wins  10.5%  time  29.7 s  far  31%  {'drinks': 1.99, 'hit slam': 0.68, 'roll steps': 52.49, 'boss dmg': 183.48, 'hit quake': 2.47, 'died quake': 0.47, 'burn hp': 21.06, 'hit lunge': 0.25, 'died burn': 0.37, 'died slam': 0.03, 'died lunge': 0.03}
+
+== implementation/checkpoints/double_dqn_v1_3step_raw_seed2_final.pt: {'victory': 16, 'dead': 24}
+   attacks            n    hit   free   late  early | late/avoided i-frames/avoided
+   slam             259     9%     0%    90%     0% |         100%               0%
+   quake            175    53%     0%    44%     3% |          93%               0%
+   lunge            265     6%     0%    94%     0% |         100%             100%
+   tell <= 24 f     473    17%     0%    81%     1% |          98%              31%
+   tell > 24 f      226    23%     0%    77%     0% |          99%              74%
+   all              699    19%     0%    80%     1% |          99%              44%
+== double_dqn_v1_3step_raw_seed3_final 200 fights
+normal           wins  26.5%  time  31.5 s  far  27%  {'drinks': 1.99, 'hit slam': 0.89, 'burn hp': 16.08, 'roll steps': 59.97, 'boss dmg': 204.18, 'hit quake': 2.0, 'hit lunge': 0.35, 'died quake': 0.36, 'died slam': 0.06, 'died burn': 0.28, 'died lunge': 0.04}
+kind rotated     wins   0.0%  time  10.7 s  far  41%  {'drinks': 1.88, 'burn hp': 15.2, 'roll steps': 20.65, 'boss dmg': 26.4, 'hit quake': 1.09, 'hit lunge': 1.4, 'died burn': 0.47, 'hit slam': 0.66, 'died slam': 0.15, 'died lunge': 0.27, 'died quake': 0.11}
+progress hidden  wins   0.0%  time   9.3 s  far  39%  {'drinks': 1.74, 'burn hp': 14.04, 'roll steps': 8.2, 'boss dmg': 25.14, 'hit quake': 0.91, 'hit lunge': 1.56, 'died burn': 0.59, 'hit slam': 0.54, 'died lunge': 0.28, 'died slam': 0.08, 'died quake': 0.04}
+cracks hidden    wins   9.5%  time  27.0 s  far  27%  {'drinks': 1.99, 'hit slam': 0.8, 'burn hp': 12.47, 'roll steps': 70.24, 'boss dmg': 170.28, 'hit quake': 2.23, 'died quake': 0.52, 'hit lunge': 0.42, 'died burn': 0.27, 'died lunge': 0.08, 'died slam': 0.04}
+
+== implementation/checkpoints/double_dqn_v1_3step_raw_seed3_final.pt: {'victory': 14, 'dead': 26}
+   attacks            n    hit   free   late  early | late/avoided i-frames/avoided
+   slam             213    16%     0%    82%     1% |          98%               0%
+   quake            150    52%     0%    41%     7% |          86%               0%
+   lunge            246     9%     0%    91%     0% |         100%             100%
+   tell <= 24 f     397    19%     0%    78%     3% |          96%              37%
+   tell > 24 f      212    27%     0%    73%     0% |          99%              70%
+   all              609    22%     0%    76%     2% |          97%              47%
+== double_dqn_v1_3step_raw_seed4_final 200 fights
+normal           wins  17.5%  time  30.6 s  far  37%  {'drinks': 1.9, 'hit slam': 0.86, 'burn hp': 31.25, 'roll steps': 36.28, 'boss dmg': 170.58, 'hit lunge': 0.64, 'died burn': 0.56, 'hit quake': 1.41, 'died lunge': 0.01, 'died quake': 0.21, 'died slam': 0.04}
+kind rotated     wins   0.0%  time   8.6 s  far  62%  {'drinks': 1.0, 'roll steps': 7.76, 'hit quake': 0.65, 'hit lunge': 1.04, 'died lunge': 0.22, 'burn hp': 15.73, 'boss dmg': 9.18, 'died burn': 0.53, 'hit slam': 0.45, 'died quake': 0.07, 'died slam': 0.18}
+progress hidden  wins   0.0%  time   7.7 s  far  63%  {'drinks': 0.72, 'hit slam': 0.34, 'burn hp': 19.02, 'roll steps': 1.25, 'boss dmg': 3.78, 'hit lunge': 1.06, 'died burn': 0.58, 'died lunge': 0.36, 'hit quake': 0.57, 'died quake': 0.04, 'died slam': 0.01}
+cracks hidden    wins   4.0%  time  22.9 s  far  38%  {'drinks': 1.82, 'hit slam': 0.78, 'burn hp': 27.16, 'roll steps': 36.51, 'boss dmg': 121.98, 'hit lunge': 0.62, 'died burn': 0.57, 'hit quake': 1.64, 'died quake': 0.35, 'died lunge': 0.03, 'died slam': 0.01}
+
+== implementation/checkpoints/double_dqn_v1_3step_raw_seed4_final.pt: {'dead': 29, 'victory': 11}
+   attacks            n    hit   free   late  early | late/avoided i-frames/avoided
+   slam             211    17%     0%    83%     0% |         100%               1%
+   quake            157    32%     0%    62%     6% |          91%               0%
+   lunge            239    16%     0%    84%     0% |         100%             100%
+   tell <= 24 f     390    15%     0%    83%     2% |          98%              28%
+   tell > 24 f      217    29%     0%    70%     1% |          99%              71%
+   all              607    20%     0%    78%     2% |          98%              42%

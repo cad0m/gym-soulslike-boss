@@ -1,0 +1,62 @@
+{
+  "algo": "double_dqn_v1_3step_raw",
+  "seed": 4,
+  "env_version": "v1",
+  "level": 3,
+  "gamma": 0.997,
+  "time_penalty": 0.001,
+  "game_py_sha256": "d7b4568ceba3",
+  "boss_env_py_sha256": "bb757546c040",
+  "versions": {
+    "python": "3.12.13",
+    "torch": "2.15.0+cpu",
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0"
+  },
+  "date": "2026-12-23 03:42",
+  "settings": {
+    "N_ACTIONS": 19,
+    "N_OBS": 44,
+    "GAMMA": 0.997,
+    "LEVEL": 3,
+    "LR": 0.0001,
+    "BUFFER_SIZE": 200000,
+    "BATCH_SIZE": 128,
+    "LEARNING_STARTS": 10000,
+    "TRAIN_EVERY": 4,
+    "TARGET_EVERY": 10000,
+    "EPSILON_START": 1.0,
+    "EPSILON_END": 0.01,
+    "EPSILON_FRACTION": 0.2,
+    "N_STEP": 3,
+    "MUNCHAUSEN_TAU": 0.0,
+    "MUNCHAUSEN_ALPHA": 0.9,
+    "MAX_GRAD_NORM": 10,
+    "RAW_INPUTS": true,
+    "EVAL_EVERY": 100000,
+    "Q_CHECK_FIGHTS": 5,
+    "DIAGNOSTICS": [
+      "td_loss",
+      "q_mean",
+      "q_max",
+      "target_mean",
+      "grad_norm",
+      "q_pred",
+      "real_return",
+      "top_action_share"
+    ],
+    "total_steps": 8000000
+  },
+  "test": {
+    "best": {
+      "win_rate": 0.42,
+      "mean_return": 0.10080999999999966,
+      "boss_hp_left": 67.32
+    },
+    "final": {
+      "win_rate": 0.31,
+      "mean_return": -0.24516000000000035,
+      "boss_hp_left": 109.92
+    }
+  }
+}

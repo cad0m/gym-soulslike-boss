@@ -5,11 +5,11 @@ python analysis/dodge_stats.py <checkpoint | rule-based | random> [...] [--fight
 For every attack (from the boss leaving idle / stagger to reaching idle / stagger again):
 - hit:   the player was hit (the full red flash, set only by boss hits);
 - free:  a player standing still from the start of the tell would not have been hit (spacing, or a miss);
-- late:  avoided, but a player frozen at the start of the release (that attack's release length before the hit) would
-         have been hit: the agent avoided it by acting after the lock, i.e. by timing;
+- late:  avoided, but a player frozen at the start of the release would have been hit: the agent avoided it by acting
+         after the lock;
 - early: avoided, and freezing at the start of the release would also have been safe (it acted before the lock).
-Avoided attacks are also split into "i-frames saved it" (the same hit frame replayed without invincibility hits)
-and "moved out". The replays use copies of the real state, so they do not depend on how game.py orders its checks.
+Avoided attacks are also split into "i-frames saved it" (one of the hit frames replayed without invincibility hits)
+and "moved out". The kind is the one that really came. The replays use copies of the real state, so they do not depend on how game.py orders its checks.
 """
 
 import argparse
@@ -74,7 +74,7 @@ class Recorder:
         real_update(s, *inputs)
         if before in CALM and s.boss_state not in CALM:  # a tell starts
             self.frames = [(snapshot, inputs)]
-            self.info = dict(kind=s.boss_kind, hold=s.boss_hold, hit=False, hit_frame=None, release_frame=None)
+            self.info = dict(kind=s.boss_kind, tell=s.boss_timer_total, hit=False, hit_frame=None, release_frame=None)
             return
         if self.frames is None:
             return
@@ -84,7 +84,7 @@ class Recorder:
         if before != "release" and s.boss_state == "release":
             a["release_frame"] = len(self.frames)  # index of the first frame played in "release"
         if before == "release" and s.boss_state in ("attack", "stagger"):
-            a["hit_frame"] = len(self.frames) - 1  # the frame on which the hitbox was checked
+            a["hit_frame"] = len(self.frames) - 1  # the first frame on which the hitbox was checked
         if s.hurt == g.HURT_FLASH:
             a["hit"] = True
         if s.boss_state in CALM or s.result:
@@ -101,7 +101,7 @@ class Recorder:
         if not a["hit"] and not a["free"]:
             start = a["release_frame"] if a["release_frame"] is not None else 0
             a["late"] = hit_if_frozen(frames[start][0])
-            a["iframes"] = hit_without_iframes(*frames[a["hit_frame"]])
+            a["iframes"] = any(hit_without_iframes(*frame) for frame in frames[a["hit_frame"] :])
         self.attacks.append(a)
 
 
@@ -123,8 +123,8 @@ def share(n, d):
 def report(name, attacks, results):
     print(f"\n== {name}: {dict(results)}")
     print(f"   {'attacks':14s} {'n':>5s} {'hit':>6s} {'free':>6s} {'late':>6s} {'early':>6s} | {'late/avoided':>12s} {'i-frames/avoided':>16s}")
-    groups = [(k, [a for a in attacks if a["kind"] == k]) for k in ("slam", "sweep", "lunge")]
-    groups += [("hold <= 4 f", [a for a in attacks if a["hold"] <= 4]), ("hold > 4 f", [a for a in attacks if a["hold"] > 4])]
+    groups = [(k, [a for a in attacks if a["kind"] == k]) for k in ("slam", "quake", "lunge")]
+    groups += [("tell <= 24 f", [a for a in attacks if a["tell"] <= 24]), ("tell > 24 f", [a for a in attacks if a["tell"] > 24])]
     groups += [("all", attacks)]
     for label, group in groups:
         n = len(group)

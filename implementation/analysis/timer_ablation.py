@@ -35,7 +35,7 @@ def wins(policy, zero):
         while not done:
             if zero:
                 obs = obs.copy()
-                obs[[OBS["wind progress"], OBS["release left"]]] = 0
+                obs[[OBS["wind progress"], OBS["release progress"], OBS["release time"]]] = 0
             obs, _, t, tr, info = env.step(policy(obs))
             done = t or tr
         w += info["result"] == "victory"

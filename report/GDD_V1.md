@@ -3,6 +3,9 @@
 Draft 4 was approved and built in steps, and two playtests changed it. **The "As built" section below is the truth.**
 Where the older sections (0-17) disagree with it, they are superseded.
 
+> **Superseded on 21 Dec 2026** by the "one answer per attack" rules: see `REPORT.md` section 26 and `game.py`. This
+> file is kept as the history of the design.
+
 ## As built (after the playtests of M1 and M2, 21 Dec)
 **Playtest feedback that drove the changes:**
 - M1 (3/10): too slow, too predictable, huge punish windows.

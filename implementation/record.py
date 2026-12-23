@@ -24,7 +24,7 @@ def load_policy(what):
         rng = np.random.default_rng(0)
         return (lambda obs: int(rng.integers(N_ACTIONS))), "random"
     name = os.path.splitext(os.path.basename(what))[0]
-    if name.startswith("dqn") or name.startswith("double_dqn"):
+    if "dqn" in name:
         net = mlp(N_OBS, N_ACTIONS)  # same shape as in dqn.py
     else:
         net = mlp(N_OBS, N_ACTIONS, hidden=64, activation=nn.Tanh)  # the actor of ppo.py

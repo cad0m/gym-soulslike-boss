@@ -7,13 +7,13 @@ PHASE2 = "سخنتي عليا؟ دابا تشوف!"  # boss reaches half HP
 
 SLAM_TELL = "سفنجة سخونة!"  # slam tell starts (he will leap on you, or throw a hot sfenj)
 SLAM = "هز!"  # the slam lands
-SWEEP = "حيد من الطريق!"  # sweep tell starts
+QUAKE = "الأرض غادي تشق!"  # quake tell starts ("the ground is going to crack!")
 LUNGE = "جاي عندك!"  # lunge tell starts
 STRING = "ثلاثة بدرهم!"  # phase 2: three slams in a row ("three for a dirham")
-RECOVER = "أوف..."  # boss recovering = your window to hit
-PERFECT = "زلقتي عليه!"  # perfect dodge: you slid through his hit
-STAGGER = "راسي كيدور!"  # the boss is dizzy (staggered)
-DOUBLE = "بجوج!"  # first double-damage hit in a stagger
+RECOVER = "أوف..."  # his stun is over
+PERFECT = "زلقتي عليه!"  # you slid through his lunge
+STAGGER = "راسي كيدور!"  # you rolled through his lunge: he is stunned, hits count double
+BURN = "كتحرق! ضربو!"  # 8 s without hurting him: you burn until you hit him
 DRINK_PUNISH = "كتشرب قدامي؟!"  # you drink near him: he attacks at once
 DRINK_SPILLED = "تكب ليك الزيت!"  # a hit while drinking spills the jug
 DRINK_DONE = "بصحتك!"  # the drink is finished, the heal lands

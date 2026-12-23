@@ -1,0 +1,10 @@
+seed 1 step 200,000 wins 0% boss hp 300 highest Q 1.93
+seed 1 step 400,000 wins 0% boss hp 292 highest Q 2.38
+seed 1 step 600,000 wins 0% boss hp 270 highest Q 2.38
+seed 1 step 800,000 wins 0% boss hp 276 highest Q 2.12
+seed 1 step 1,000,000 wins 0% boss hp 267 highest Q 2.14
+seed 1 step 1,200,000 wins 0% boss hp 275 highest Q 1.69
+seed 1 step 1,400,000 wins 0% boss hp 231 highest Q 1.52
+seed 1 step 1,600,000 wins 0% boss hp 235 highest Q 1.52
+seed 1 step 1,800,000 wins 0% boss hp 217 highest Q 1.44
+seed 1 step 2,000,000 wins 0% boss hp 219 highest Q 1.53

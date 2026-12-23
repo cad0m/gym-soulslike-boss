@@ -1,0 +1,6 @@
+base_n3/double_dqn_v1_3step_seed0_2000000 eps 0      wins  3.3% boss hp   167  gap best-2nd median 0.0016  best-worst median 0.047
+base_n3/double_dqn_v1_3step_seed1_2000000 eps 0      wins  0.0% boss hp   235  gap best-2nd median 0.0028  best-worst median 0.050
+raw_double_n3/double_dqn_v1_3step_seed0_2000000 eps 0      wins 18.3% boss hp    92  gap best-2nd median 0.0031  best-worst median 0.086
+raw_double_n3/double_dqn_v1_3step_seed1_2000000 eps 0      wins  3.3% boss hp   115  gap best-2nd median 0.0039  best-worst median 0.095
+raw_single_n3/dqn_v1_3step_seed0_2000000 eps 0      wins  6.7% boss hp   130  gap best-2nd median 0.0044  best-worst median 0.084
+raw_single_n3/dqn_v1_3step_seed1_2000000 eps 0      wins 10.0% boss hp   138  gap best-2nd median 0.0037  best-worst median 0.080

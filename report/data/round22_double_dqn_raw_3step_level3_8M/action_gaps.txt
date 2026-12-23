@@ -1,0 +1,15 @@
+double_dqn_v1_3step_raw_seed0_final eps 0      wins  3.3% boss hp   139  gap best-2nd median 0.0041  best-worst median 0.086
+double_dqn_v1_3step_raw_seed0_final eps 0.02   wins  1.7% boss hp   172  gap best-2nd median 0.0040  best-worst median 0.081
+double_dqn_v1_3step_raw_seed0_final soft 0.01   wins  3.3% boss hp   198  gap best-2nd median 0.0051  best-worst median 0.113
+double_dqn_v1_3step_raw_seed1_final eps 0      wins 20.0% boss hp    91  gap best-2nd median 0.0046  best-worst median 0.129
+double_dqn_v1_3step_raw_seed1_final eps 0.02   wins  3.3% boss hp   136  gap best-2nd median 0.0040  best-worst median 0.109
+double_dqn_v1_3step_raw_seed1_final soft 0.01   wins  1.7% boss hp   169  gap best-2nd median 0.0048  best-worst median 0.138
+double_dqn_v1_3step_raw_seed2_final eps 0      wins 35.0% boss hp    72  gap best-2nd median 0.0055  best-worst median 0.172
+double_dqn_v1_3step_raw_seed2_final eps 0.02   wins  8.3% boss hp   131  gap best-2nd median 0.0047  best-worst median 0.144
+double_dqn_v1_3step_raw_seed2_final soft 0.01   wins 10.0% boss hp   165  gap best-2nd median 0.0055  best-worst median 0.177
+double_dqn_v1_3step_raw_seed3_final eps 0      wins 33.3% boss hp    87  gap best-2nd median 0.0046  best-worst median 0.122
+double_dqn_v1_3step_raw_seed3_final eps 0.02   wins  6.7% boss hp   134  gap best-2nd median 0.0047  best-worst median 0.120
+double_dqn_v1_3step_raw_seed3_final soft 0.01   wins  1.7% boss hp   192  gap best-2nd median 0.0055  best-worst median 0.126
+double_dqn_v1_3step_raw_seed4_final eps 0      wins 20.0% boss hp   123  gap best-2nd median 0.0047  best-worst median 0.159
+double_dqn_v1_3step_raw_seed4_final eps 0.02   wins  6.7% boss hp   162  gap best-2nd median 0.0043  best-worst median 0.148
+double_dqn_v1_3step_raw_seed4_final soft 0.01   wins  5.0% boss hp   164  gap best-2nd median 0.0053  best-worst median 0.171

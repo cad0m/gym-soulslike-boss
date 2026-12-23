@@ -16,6 +16,10 @@ timer ablation, reward note, limitations. Data of every round: `report/data/<rou
 Section 24: two more seeds for PPO and A2C (5 runs): PPO 64-96 % on fresh fights (mean 80 %), A2C 0-56 % (mean 26 %).
 Section 25: round 10, 5 seeds for every method at gamma 0.99 (DQN / Double DQN 0 % on all 10 runs) and all 4 methods at
 gamma 0.997 (PPO mean 74 %, A2C 28 %, DQN / Double DQN 0 %): same ranking, gamma 0.997 does not raise the means.
+Section 26: the v1 rules (one answer per attack) and their audit. Sections 1-25 are all v0.
+**Status of v1 (22 Dec 2026), full fight, 8M steps, mean test wins of the last checkpoints** (section 36): PPO 96.2 %, Munchausen DQN 82.8 %,
+A2C with an entropy bonus and normalized advantages 64.8 %, **DQN 30.6 %, Double DQN 23.0 %** (raw inputs),
+standard A2C 11.4 % (5 seeds each). With our input scaling DQN and Double DQN won only 0-1 % (sections 33-35).
 
 ---
 
@@ -943,3 +947,509 @@ with full HP and the boss near half HP; 320x180, every 6th frame).
   dodging. Round 8's better A2C (all 3 seeds 37-44 %) came from gamma 0.997 *plus* the round-7 settings.
 - **Ranking unchanged at both gammas: PPO > A2C > DQN = Double DQN.** gamma 0.99 stays the main table.
 - 5 runs per cell give wide intervals: differences under ~20 points between gammas are not meaningful here.
+
+---
+
+## 26. v1 rules: one answer per attack (21 Dec 2026, scripts only, no training yet)
+
+**Problem.** PPO on the earlier v1 rules learned to dodge for ever and never attack (0 % wins, about 100 % time limits on
+2 seeds x 4M). Causes: a time limit 90 s away is almost invisible to a discounted agent, damage alone was worth
+nothing to a policy that never wins, and one answer (roll away) avoided all three attacks, so walking had no use.
+The hit also always came a fixed time after the release, so a player could follow a clock.
+
+**Rules now** (`game.py`):
+- Slam: walk out of the circle. Quake: walk into a gap between the cracks. Lunge: roll through the hit.
+- Quake: the ground bursts within 100 px of him and along 8 cracks at random angles, one of them through the player.
+  The cracks appear 60 frames (1 s) before the hit. He only makes patterns the player can walk out of in time.
+- The quake replaced a "sweep" that was safe right next to him: 92 % of the expert's sweeps needed no move at all, and
+  a human playtest called it too easy. Standing still is now always hit.
+- The boss can be hit at any time and never heals. Walking out of an attack only avoids it. Rolling through a lunge stuns
+  him for 1.25 s, and hits count double then (24 instead of 12).
+- An earlier version of these rules made him vulnerable only after a missed attack and healed him when he hit. A human
+  playtest (5 fights on level 1, all lost) rejected it: long fights, and walking alone stunned him.
+- 8 s without hurting him: the player burns, 12 HP per second, until the next hit. Stalling is death at any gamma.
+- **The attack is fully observable, as the accepted abstract says**: the shown kind is always the one that comes, and the
+  progress of the tell and of the release reach 1 exactly when they end (checked frame by frame in `tests/test_env.py`).
+  The lengths stay random (tell 16-38 frames, lunge release 20-34), so they must be read. Feints and a hidden +-4 frame
+  error of the lunge were removed for this reason. Only his next attack and the distance he keeps are unknown.
+- Stamina: roll 30, attack 25, +25 per second. Jug +70 HP. Boss 300 HP. Damage 50 / 50 / 80. 40 % of his attacks are lunges.
+- Reward: share of the boss's HP removed, +1 win, -1 loss, -0.001 per step. A large time penalty was rejected: from
+  0.005 per step (gamma 0.997) dying at once was worth more than surviving.
+
+**Audit** (`implementation/audit.py`, level 3, 400 fights per player, seeds 574000-574199 and 576000-576199; all 17 checks
+pass in both halves). The old upper limit on the expert (99.5 %) was dropped: it was there to catch hidden information,
+and now nothing about an attack is hidden, so a player who reads everything should win almost always.
+
+| Player (scripts reading only the observation) | Wins |
+|---|---|
+| Expert | 99 % (won fights: 37 s) |
+| Human limits: good / normal / slow | 90 / 66 / 9 % |
+| Normal human who never heals | 44 % |
+| Never walks / never rolls / never attacks | 0 / 2 / 0 % |
+| Swings before thinking of a dodge | 2 % |
+| Keeps no stamina for a roll | 16 % |
+| Ignores the attack kind (best of 4) | 0.5 % |
+| Ignores the progress: rolls at a fixed delay (best of 11) | 57-60 % |
+| Sees only the crack aimed at it | 19 % |
+| Random, roll spam, running away, tanking | 0 % |
+
+**Limits to state honestly:**
+- The human players are models, not people. The only training so far is PPO on level 1 (section 27).
+- 3,000 random simple strategies that ignore the attack kind: none won a single one of 6 fights.
+- By level, the normal human model wins 96 / 68 / 62 % (200 fights each, levels 1 to 3).
+- One wrong move is expensive: the expert with 5 % random moves wins 38 / 22 / 22 % on levels 1 to 3, and with 10 % only
+  2 / 1 / 0.5 % (200 fights each). Exploration noise will hide a good policy, so judge agents by greedy fights.
+
+## 27. First training on the v1 rules: PPO on level 1 (22 Dec 2026, 3 seeds)
+
+Question: can an agent learn these rules at all? `ppo.py --level 1 --steps 4000000`, seeds 0-2, gamma 0.997, nothing tuned.
+Level 1 has only the slam and the quake, so the roll through a lunge is **not** tested here.
+
+| Wins on 100 unseen fights (seeds 200000-200099) | Seed 0 | Seed 1 | Seed 2 | Mean |
+|---|---|---|---|---|
+| Best checkpoint, greedy | 56 % | 38 % | 12 % | 35 % |
+| Last checkpoint, greedy | 52 % | 27 % | 3 % | 27 % |
+| Best checkpoint, sampled actions | 21 % | 9 % | 6 % | 12 % |
+
+What the best checkpoint needs (200 other fights, seeds 590000-590199; one part of the observation spoiled at test time):
+
+| Observation | Seed 0 | Seed 1 | Seed 2 |
+|---|---|---|---|
+| Normal | 52.5 % | 43 % | 12 % |
+| Slam and quake swapped | 0 % | 0 % | 0 % |
+| Progress hidden (both, and the release time) | 0 % | 0 % | 0 % |
+| Cracks hidden | 3.5 % | 6 % | 0 % |
+
+Share of attacks that hit it (40 fights): slam 2 / 10 / 15 %, quake 24 / 36 / 37 %.
+
+- **Learnable: every seed wins, and only by reading the attack kind and its progress.** The quake is what kills it.
+- **Not solved, and the seeds differ a lot** (12 to 56 %). For comparison, on level 1 the expert wins 99 % and the normal
+  human model 96 %.
+- In training (20 fights per evaluation) the mean win rate per half million steps was still rising at the end for seeds 0
+  and 1 (20 -> 35 %, 11 -> 25 %), but not for seed 2 (12 -> 11 %). Longer runs are the next thing to try; not tested yet.
+- Greedy play is much better than sampled play, as expected from section 26: a few random moves lose the fight.
+
+## 28. Audit of the training code, and PPO on level 1 for 8M steps (22 Dec 2026, 3 seeds)
+
+**Audit.** No bug in `ppo.py`, `a2c.py` or `dqn.py`: the updates match independent versions of the formulas, and all three
+learn CartPole (DQN unstable, a matter of settings). Changes made (details and sources: `implementation/HYPERPARAMETERS.md`):
+- all methods: inputs standardized with their running mean and std (some useful inputs had a std of only 0.05-0.1);
+- PPO and A2C: the learning rate decays linearly to 0;
+- evaluation on 100 fights every 100k steps (was 20 every 25k): with 20, the best checkpoint was partly luck;
+- DQN / Double DQN: learning rate 1e-4, target copy every 10,000 steps, final epsilon 0.01, because the Q-values blew up
+  in short tests. **Not trained with these settings yet**, and neither is A2C;
+- a run stops instead of overwriting an older one.
+
+**PPO, level 1, 8M steps, gamma 0.997, same game files as section 27.** Wins on 100 unseen fights (seeds 200000-200099):
+
+| | Seed 0 | Seed 1 | Seed 2 | Mean | Section 27 (4M, before the changes) |
+|---|---|---|---|---|---|
+| Last checkpoint, greedy | 96 % | 100 % | 100 % | **98.7 %** | 27 % |
+| Best checkpoint, greedy | 97 % | 98 % | 100 % | 98.3 % | 35 % |
+| Last checkpoint, sampled actions | 90 % | 96 % | 98 % | 94.7 % | 14 % |
+
+- The three seeds agree, and the last 10 evaluations stay between 93 and 100 %.
+- More steps are not the only reason: at 4M steps these runs already won 91-97 % of the evaluation fights (old runs: 10-40 %
+  of 20 fights). Which change helped most was not measured.
+- On 200 other fights (590000-590199) they win 97.5 / 99.5 / 99 % in 30-31 s; the expert wins 99.5 % in 32 s. They are hit by
+  2 % of the slams and 4-7 % of the quakes (40 fights).
+
+Same 200 fights with one part of the observation spoiled at test time:
+
+| Observation | Seed 0 | Seed 1 | Seed 2 |
+|---|---|---|---|
+| Progress hidden (both, and the release time) | 0 % | 0 % | 0 % |
+| Slam and quake swapped | 0 % | 10.5 % | 52.5 % |
+| Cracks hidden | 7 % | 12.5 % | 35.5 % |
+
+All need the progress. Seed 2 depends less on the kind; a likely reason is that the cracks also give a quake away.
+
+**Limits.** Level 1 only. It has no lunge, and these agents win 0-2 % on levels 2 and 3, where they meet it for the first time.
+
+## 29. PPO on level 3, the full fight, 8M steps (22 Dec 2026, 5 seeds)
+
+Same code, settings and game files as section 28, `--level 3`, seeds 0-4. Wins on 100 unseen fights (seeds 200000-200099):
+
+| | Seed 0 | Seed 1 | Seed 2 | Seed 3 | Seed 4 | Mean |
+|---|---|---|---|---|---|---|
+| Last checkpoint, greedy | 94 % | 97 % | 97 % | 97 % | 96 % | **96.2 %** |
+| Best checkpoint, greedy | 89 % | 96 % | 99 % | 98 % | 93 % | 95.0 % |
+| Last checkpoint, sampled actions | 85 % | 91 % | 94 % | 98 % | 95 % | 92.6 % |
+
+95 % interval of the main mean (bootstrap over the 5 seeds): 95-97 %. On 200 other fights (590000-590199) the last checkpoints
+win 88.5 / 97 / 98.5 / 98.5 / 97.5 %, so seed 0 is weaker than its 94 % suggests. The expert wins 99.5 % of those.
+
+Learning speed (100 evaluation fights, nearest evaluation, mean of the 5 seeds):
+
+| Steps | 1M | 2M | 3M | 4M | 5M | 6M | 7M | 8M |
+|---|---|---|---|---|---|---|---|---|
+| Wins | 3 % | 28 % | 57 % | 80 % | 88 % | 93 % | 96 % | 96 % |
+
+First evaluation at 90 %: 6.4 / 4.7 / 4.1 / 3.4 / 4.5M steps.
+
+How they play (40 fights each): hit by 5-9 % of the lunges, 0-7 % of the slams, 12-19 % of the quakes. Every lunge they avoided
+was avoided by the i-frames of a roll.
+
+Same 200 fights with one part of the observation spoiled at test time:
+
+| Observation | Seed 0 | Seed 1 | Seed 2 | Seed 3 | Seed 4 |
+|---|---|---|---|---|---|
+| Progress hidden (both, and the release time) | 0 % | 0 % | 0 % | 0 % | 0 % |
+| Attack kinds rotated | 0 % | 0.5 % | 5.5 % | 0 % | 0 % |
+| Cracks hidden | 58.5 % | 48 % | 61.5 % | 50 % | 43 % |
+
+**What it means for the benchmark.** The full fight can be learned, and only by reading the attacks. But PPO is near the
+ceiling after about 6M steps, so the final win rate cannot rank strong methods: report wins at 2M, 4M and 8M steps too.
+Whether the game separates PPO from A2C and DQN is not known yet: they have not been trained on it.
+
+## 30. A2C on level 3, and short DQN tests (22 Dec 2026)
+
+**A2C, level 3, 8M steps, 5 seeds**, default settings of `a2c.py` (entropy 0.0, raw advantages, learning rate 7e-4 -> 0). Same
+game files, steps, seeds, gamma and test fights as PPO in section 29. Wins on 100 unseen fights (seeds 200000-200099):
+
+| | Seed 0 | Seed 1 | Seed 2 | Seed 3 | Seed 4 | Mean (95 % interval over seeds) |
+|---|---|---|---|---|---|---|
+| A2C, last checkpoint, greedy | 0 % | 38 % | 19 % | 0 % | 0 % | **11.4 %** (0-27 %) |
+| A2C, best checkpoint, greedy | 0 % | 37 % | 19 % | 0 % | 0 % | 11.2 % |
+| PPO, last checkpoint, greedy (sec. 29) | 94 % | 97 % | 97 % | 97 % | 96 % | **96.2 %** (95-97 %) |
+
+Mean wins of the 5 seeds during training (100 evaluation fights):
+
+| Steps | 2M | 4M | 6M | 8M |
+|---|---|---|---|---|
+| A2C | 0 % | 3 % | 10 % | 13 % |
+| PPO | 28 % | 80 % | 93 % | 96 % |
+
+How often the last checkpoints are hit (40 fights each; PPO: slam 0-7 %, quake 12-19 %, lunge 5-9 %):
+
+| | Seed 0 | Seed 1 | Seed 2 | Seed 3 | Seed 4 |
+|---|---|---|---|---|---|
+| Slam | 80 % | 4 % | 1 % | 74 % | 82 % |
+| Quake | 92 % | 60 % | 85 % | 72 % | 92 % |
+| Lunge | 8 % | 10 % | 6 % | 15 % | 8 % |
+
+All five A2C agents learned the timed roll, two learned to leave the slam, none learned the quake well. Seed 1 wins 44 % of 200
+other fights, 0 % with the progress hidden or the kinds rotated, and 41.5 % with the cracks hidden: it hardly uses them.
+
+A2C stops exploring early: entropy 0.4-0.9 at 0.5M steps, 0.03-0.15 at 4M (PPO: 1.5-1.8 and 1.1-1.2; maximum 2.94). An
+entropy bonus did not help on v0 (section 20); on v1 it has not been tried.
+
+**DQN and Double DQN, level 3, seed 0.** Two 8M runs with the settings of section 28 were stopped at 0.7M and 0.6M steps: the
+Q-values blew up again, so those settings had only delayed it. Four short tests of 0.6M steps, same seed and exploration
+schedule. Highest Q of a batch (mean between evaluations); a fight pays at most about 2:
+
+| Steps | 0.2M | 0.4M | 0.6M | Predicted Q / real return at 0.6M |
+|---|---|---|---|---|
+| DQN | 1.5 | 3.9 | 7.1 | 5.3 / -0.9 |
+| DQN + layer normalization | 2.7 | 4.7 | 7.4 | 4.7 / -0.9 |
+| DQN + 3-step returns | 1.2 | 1.7 | 2.2 | 1.4 / -0.8 |
+| DQN + both | 2.6 | 3.8 | 4.0 | 2.9 / -0.8 |
+| Double DQN | 0.7 | 2.4 | 4.7 | 5.3 / -0.9 |
+| Double DQN + 3-step returns | 0.5 | 0.6 | 0.6 | 0.3 / -0.8 |
+
+3-step returns stop the blow-up, layer normalization does not. One seed and 0.6M steps, with 63 % random moves at the end: this
+says nothing about wins (0 % everywhere). `dqn.py` does not have 3-step returns yet.
+
+**Reading.** With the same steps and seeds the full fight separates PPO from standard A2C clearly. Not known yet: A2C with an
+entropy bonus, and any DQN result on v1.
+
+## 31. A2C on level 3 with an entropy bonus (22 Dec 2026, 5 seeds)
+
+Same as section 30 except `--entropy-coef 0.01 --normalize-adv`: PPO's entropy coefficient and advantage normalization. Without
+the normalization the bonus would be far larger than the policy loss (sections 4.2 and 19). The two changes were not separated.
+
+| Wins on 100 unseen fights (seeds 200000-200099) | Seed 0 | Seed 1 | Seed 2 | Seed 3 | Seed 4 | Mean (95 % interval over seeds) |
+|---|---|---|---|---|---|---|
+| Standard A2C (sec. 30), last checkpoint | 0 % | 38 % | 19 % | 0 % | 0 % | 11.4 % (0-27 %) |
+| **A2C, entropy 0.01 + normalized advantages**, last checkpoint | 48 % | 77 % | 85 % | 60 % | 54 % | **64.8 %** (53-77 %) |
+| Same, best checkpoint | 50 % | 78 % | 89 % | 62 % | 59 % | 67.6 % |
+| PPO (sec. 29), last checkpoint | 94 % | 97 % | 97 % | 97 % | 96 % | 96.2 % (95-97 %) |
+
+Mean wins during training at 2 / 4 / 6 / 8M steps: 18 / 38 / 55 / 65 % (standard A2C 0 / 3 / 10 / 13 %, PPO 28 / 80 / 93 / 96 %).
+The entropy stays at 0.6-0.9 from 1M steps to the end (standard A2C: below 0.2 from 2M on; PPO: 1.1-1.2).
+
+On 200 other fights: 57.5 / 80.5 / 91 / 64 / 52 % wins, 0-1 % with the progress hidden or the kinds rotated, 31-74 % with the
+cracks hidden. Hit rates (40 fights each): slam 0-11 %, lunge 3-7 %, **quake 18-56 %** (PPO 12-19 %).
+
+**Reading.** The early loss of exploration was the main reason for standard A2C's 0 % seeds. What is left is mostly the quake.
+Hypothesis: from the start of its tell to the hit, the lunge takes 6-10 environment steps and the quake 20-23, while an A2C
+update only sees 5 steps of rewards. Tested next with 20-step updates.
+
+## 32. A2C with 20-step updates, two versions (22 Dec 2026, 5 seeds each)
+
+Both keep the settings of section 31 and only lengthen the update. `--n-steps 20` keeps 8 fights, so it collects 4 times more
+data per update and makes **4 times fewer updates** in 8M steps. `--n-steps 20 --n-envs 2` keeps the 40 samples per update and
+the number of updates of section 31, but the 40 samples come from 2 fights instead of 8.
+
+| Wins on 100 unseen fights, last checkpoint | Seed 0 | Seed 1 | Seed 2 | Seed 3 | Seed 4 | Mean (95 % interval over seeds) | Best checkpoint |
+|---|---|---|---|---|---|---|---|
+| **8 fights x 5 steps (sec. 31)** | 48 % | 77 % | 85 % | 60 % | 54 % | **64.8 %** (53-77 %) | 67.6 % |
+| 8 fights x 20 steps | 44 % | 0 % | 52 % | 95 % | 13 % | 40.8 % (14-70 %) | 39.8 % |
+| 2 fights x 20 steps | 14 % | 89 % | 94 % | 89 % | 9 % | 59.0 % (26-91 %) | 60.2 % |
+
+2 fights x 20 steps, on 200 other fights: 22 / 91 / 94 / 94.5 / 11.5 % wins, always 0 % with the kinds rotated or the progress
+hidden, and 1-52 % with the cracks hidden. Quake hit rate (40 fights each): **100** / 29 / 16 / 14 / **52** %; lunge 8-11 %; slam 0-7 %
+(seed 4: 21 %).
+
+**Reading.** With 2 fights x 20 steps, three seeds nearly reach PPO's level and two stay low. Seed 0 is hit by every quake. So the
+longer update can help with the quake, but it does not do so reliably, and the mean is not better than in section 31: the intervals
+overlap a lot, and five seeds cannot separate 59 % from 65 %. The hypothesis of section 31 is therefore not confirmed.
+**The A2C kept for the comparison is the one of section 31**: best mean and smallest spread. No more A2C tuning. In total four
+A2C versions were trained on level 3 (sections 30-32), and PPO only one, so A2C had more tuning than PPO.
+
+## 33. Why DQN and Double DQN fail on level 3, and tests of fixes (22 Dec 2026)
+
+**Corrected by sections 35-36: the 0-1 % of DQN and Double DQN came from our input scaling. The final table is in section 36.**
+
+**Full runs with 3-step rewards** (`--n-step 3`, 8M steps, 2 seeds). They stop the Q-value blow-up of section 30, but not the failure:
+
+| Wins on 100 unseen fights, last checkpoint | Seed 0 | Seed 1 | Boss HP left (of 300) |
+|---|---|---|---|
+| DQN, 3-step | 0 % (best checkpoint 0 %) | 0 % (best 3 %) | 208 / 177 |
+| Double DQN, 3-step | 0 % (best 0 %) | 1 % (best 1 %) | 184 / 154 |
+
+- The quake hits them 67-74 % of the time, the slam 10-52 %, the lunge 3-23 % (40 fights each).
+- The boss HP left stops improving, and for three of the four runs gets worse, after epsilon reaches 0.01 (1.6M steps).
+- **The action values become almost equal.** Median gap between the best and the second action, 60 fights, 2M steps -> end: DQN seed 0
+  0.013 -> 0.002, Double DQN seed 0 0.009 -> 0.001. One hit on the boss is worth 0.04.
+
+**Blind random moves are very expensive in this fight.** Trained PPO (3 seeds, 40 fights each) with a share of uniform random moves:
+0 % -> 96.7 % wins, 1 % -> 91.7 %, 2 % -> 66.7 %, 5 % -> 31.7 %, 10 % -> 3.3 %, 20 % -> 0 %. Moves drawn from PPO's own policy
+differ from its best move 42 % of the time and still win 95.8 %. So while epsilon is high, DQN hardly ever sees a win.
+
+**Short tests**, 2M steps, 2 seeds, epsilon to 0.01 at 0.4M steps unless noted. Wins and boss HP on the validation fights (seeds 100000+), mean
+of the last 4 evaluations. The test fights were not used. Code: `report/data/round19_dqn_fix_tests_2M/dqnfix.py`.
+
+| Version | Wins, seeds 0 / 1 | Boss HP left |
+|---|---|---|
+| Double DQN, 3-step (base) | 0 / 0 % | 171 / 222 |
+| 10-step rewards | 0 / 0 % | 217 / 246 |
+| 10-step, 1M replay buffer | 0 / 2 % | 178 / 139 |
+| softmax exploration (entropy to 1.0), 3-step | 0 / 0 % | 208 / 232 |
+| softmax exploration, 10-step | 0 / 0 % | 251 / 269 |
+| slower epsilon (to 0.01 at 1.2M), stopped at about 1M | 0 / 0 % at 0.8M | 268 / 271 at 0.8M |
+| **Munchausen, tau 0.003, 3-step** | 15 / 8 % | 113 / 131 |
+| Munchausen, tau 0.003, 1-step (the paper's form; Q still too high: 1.2 predicted, about -0.1 real) | 17 / 22 % | 106 / 94 |
+| Munchausen, tau 0.01, 3-step | 25 / 14 % | 97 / 113 |
+| Munchausen, tau 0.003, 3-step, 1M buffer | 0 / 58 % | 113 / 50 |
+| Munchausen, tau 0.003, softmax exploration | 8 / 12 % | 129 / 112 |
+| Munchausen, tau 0.003, softmax exploration, 1M buffer | 5 / 15 % | 107 / 106 |
+
+**Reading.** Only Munchausen DQN (Vieillard et al., 2020, arXiv 2007.14430) clearly wins fights. It is a published change of the learning target: the max becomes a soft
+value, and a clipped `alpha * tau * log pi(a|s)` is added to the reward, which widens the gap between actions. Replacing the
+blind random moves did not help on its own, so exploration is not the whole cause. Two seeds of 2M steps give a direction, not a proof.
+
+**A check that failed.** Double DQN trained only on fights of PPO with 20 % random moves did not learn, but those 1,463 fights were
+all lost, so the check says nothing about its cause.
+
+**Full runs started:** Munchausen DQN with tau 0.01, 3-step rewards and a 1M buffer (5 seeds), a combination not tested in the short
+runs, and Double DQN with the same 3-step rewards and buffer (2 seeds) to see what Munchausen itself adds.
+
+## 34. Munchausen DQN and Double DQN, 8M steps, and the comparison on the full fight (22 Dec 2026)
+
+**Corrected by sections 35-36: the 0-1 % of DQN and Double DQN came from our input scaling. The final table is in section 36.**
+
+Commands: `dqn.py --munchausen 0.01 --n-step 3 --buffer 1000000` (seeds 0-4) and `dqn.py --double --n-step 3 --buffer 1000000`
+(seeds 0-1). Same game, reward, observation, steps, seeds and test fights as sections 29-33. The Munchausen version was chosen
+on validation fights only.
+
+| Wins on 100 unseen fights (seeds 200000-200099), last checkpoint | Seed 0 | Seed 1 | Seed 2 | Seed 3 | Seed 4 | Mean (95 % interval over seeds) | Best checkpoint |
+|---|---|---|---|---|---|---|---|
+| PPO (sec. 29) | 94 % | 97 % | 97 % | 97 % | 96 % | **96.2 %** (95-97 %) | 95.0 % |
+| **Munchausen DQN**, 3-step, 1M buffer | 93 % | 74 % | 90 % | 75 % | 82 % | **82.8 %** (76-90 %) | 85.2 % |
+| A2C, entropy 0.01 + normalized advantages (sec. 31) | 48 % | 77 % | 85 % | 60 % | 54 % | **64.8 %** (53-77 %) | 67.6 % |
+| Standard A2C (sec. 30) | 0 % | 38 % | 19 % | 0 % | 0 % | 11.4 % (0-27 %) | 11.2 % |
+| Double DQN, 3-step, 1M buffer | 0 % | 0 % | - | - | - | 0 % | 0 % |
+| Double DQN, 3-step, 200k buffer (sec. 33) | 0 % | 1 % | - | - | - | 0.5 % | 0.5 % |
+| DQN, 3-step, 200k buffer (sec. 33) | 0 % | 0 % | - | - | - | 0 % | 1.5 % |
+
+Mean validation wins during training:
+
+| Steps | 1M | 2M | 3M | 4M | 5M | 6M | 7M | 8M |
+|---|---|---|---|---|---|---|---|---|
+| PPO | 3 % | 28 % | 57 % | 80 % | 88 % | 93 % | 96 % | 96 % |
+| Munchausen DQN | 0 % | 1 % | 31 % | 68 % | 76 % | 77 % | 78 % | 83 % |
+| A2C (sec. 31) | 0 % | 18 % | 18 % | 38 % | 49 % | 55 % | 62 % | 65 % |
+
+![v1 level 3 learning curves](figures/v1_level3_learning_curves.png)
+
+**Seed-level test** (exact permutation of the 5 + 5 last-checkpoint results, two-sided): PPO vs Munchausen DQN p = 0.008, PPO vs A2C
+p = 0.008, Munchausen DQN vs A2C p = 0.07. So PPO is clearly first; Munchausen DQN above A2C is likely, not proven.
+
+**How they play** (200 other fights with one part of the observation spoiled; hit rates on 40 fights each):
+
+| Last checkpoint | Normal | Progress hidden | Kinds rotated | Cracks hidden | Slam hits | Quake hits | Lunge hits |
+|---|---|---|---|---|---|---|---|
+| Munchausen DQN, seeds 0-4 | 86.5 / 77.5 / 86 / 76.5 / 72.5 % | 0 % | 0 % | 28-47.5 % | 4-10 % | **36-46 %** | 8-12 % |
+| Double DQN, 1M buffer, seeds 0-1 | 0 % | 0 % | 0 % | 0 % | 20-24 % | 44-57 % | 6-17 % |
+
+Munchausen DQN wins only by reading the attacks, like PPO. Its weak point is the quake (PPO: 12-19 %). Double DQN learned the roll
+but dies after about 28 s with about 200 of the boss's 300 HP left. Its bigger memory changed nothing.
+
+**The gap between the best and the second action** (median, 60 fights per checkpoint, `action_gaps.txt` in the data folder):
+
+| Steps | Double DQN: gap | wins | Munchausen DQN: gap | wins |
+|---|---|---|---|---|
+| 2M | 0.002 | 0 % | 0.007-0.011 | 0-2 % |
+| 4M | 0.001 | 0 % | 0.014 | 58-80 % |
+| 6M | 0.001 | 0 % | 0.009-0.014 | 70-87 % |
+
+The gap is already 3-5 times wider at 2M steps, before Munchausen DQN wins, so the wins did not create it. This supports the
+diagnosis of sections 19 and 33. It is not a proof: Munchausen widens gaps by design and also makes the target soft. Mistakes stay
+expensive: with 2 % random moves its 6M checkpoints fall from 70-87 % to 38-50 %.
+
+**Limits.**
+- Munchausen DQN is not the standard DQN and must be named in full. Standard DQN and Double DQN with scaled inputs fail on this fight (see section 35 for raw inputs).
+- Standard DQN was not run with the 1M buffer. Only Double DQN has exactly the same buffer and n-step as Munchausen DQN.
+- 2 seeds for DQN and Double DQN, 5 for the others.
+- Tuning was not equal: one PPO version, four A2C versions, and about ten short tests for the DQN family.
+- Its predicted values are still a little too high (last 5 evaluations: 0.52-0.65 predicted, 0.34-0.51 obtained).
+
+Data: `report/data/round20_munchausen_dqn_3step_buffer1M_level3_8M/`, `report/data/round20_double_dqn_3step_buffer1M_level3_8M/`.
+Figure: `python implementation/analysis/plot_v1.py`.
+
+## 34b. Two short measurements on the trained agents (22 Dec 2026, no new training)
+
+**Random moves.** Wins (%) of the 5 PPO agents (last checkpoint, 100 test fights each) when a share of the moves is random:
+
+| Share of random moves | Seed 0 | Seed 1 | Seed 2 | Seed 3 | Seed 4 | Mean |
+|---|---|---|---|---|---|---|
+| 0 % | 91 | 99 | 100 | 99 | 98 | 97.4 |
+| 1 % | 80 | 91 | 90 | 86 | 85 | 86.4 |
+| 2 % | 63 | 73 | 79 | 66 | 65 | 69.2 |
+| 5 % | 14 | 37 | 30 | 18 | 26 | 25.0 |
+| 10 % | 2 | 2 | 6 | 1 | 0 | 2.2 |
+| 20 % | 0 | 0 | 0 | 0 | 0 | 0.0 |
+
+5 % of random moves cost most of the wins, so epsilon-greedy exploration (epsilon 0.05 or more) almost never sees a win.
+
+**The agents fight near the walls.** Share of the time that the player is closer than 60 px to a border of the arena
+(60 test fights per agent, seeds 200000-200059; a player at a random place would give 23 %):
+
+| | Seed 0 | Seed 1 | Seed 2 | Seed 3 | Seed 4 |
+|---|---|---|---|---|---|
+| PPO | 94 % (left) | 65 % (bottom) | 67 % (bottom) | 35 % (top) | 60 % (bottom) |
+| A2C, entropy 0.01 | 72 % (top left) | 72 % (top) | 14 % | 94 % (left) | 89 % (bottom) |
+| Munchausen DQN | 64 % (top) | 70 % (bottom left) | 54 % (bottom) | 81 % (bottom) | 53 % (top left) |
+
+- 14 of 15 agents are above the random 23 %, and each one has its own wall. No reward asks for it.
+- The reading script gives 3 %, but it is not a clean contrast: it also has a favourite side, a little further from the wall.
+- **Why the walls help was not measured.** Test to do: move the walls, or start the fights at other places.
+
+Data: `report/data/round21_ppo_random_moves_and_place/`.
+
+## 35. Correction: our input scaling was hurting DQN and Double DQN (22 Dec 2026)
+
+Since section 28 every method standardizes its inputs with running statistics (`NormalizedMLP`). This was tested for imitating the
+expert, never for DQN on the full fight. It was found while checking our DQN against CleanRL's.
+
+**The update rule is right.** 300 updates on real fight data, our `dqn_update` against CleanRL's formula (and the Double DQN formula of its
+paper) with the same Huber loss and clipping: weight difference exactly 0. Targets of 5,000 moves, ends of fights included: difference 0.
+
+**The settings were the problem.** CartPole, 500k steps with CleanRL's settings, greedy score of the last network, 4 seeds:
+
+| Version | Seeds 0-3 | Mean |
+|---|---|---|
+| CleanRL's recipe, written without our code | 500 / 500 / 500 / 264 | 441 |
+| Ours, squared error, no clipping, raw inputs | 500 / 500 / 500 / 309 | 452 |
+| Ours, squared error, no clipping | 500 / 500 / 157 / 473 | 408 |
+| Ours, raw inputs | 488 / 500 / 68 / 147 | 301 |
+| Ours, unchanged (Huber, clipping at 10, scaled inputs) | 113 / 156 / 263 / 73 | 151 |
+
+The loss and the clipping matter on CartPole, where values reach about 100. In the fight the mean gradient norm never passes 0.4
+(clipping starts at 10) and values stay near 1, so they should not matter there.
+
+**On the full fight** (2M steps, 3-step rewards, 200k buffer, validation fights, mean of the last 4 evaluations):
+
+| Version | Wins, seeds 0 / 1 | Boss HP left | Action gap at 2M |
+|---|---|---|---|
+| Double DQN, scaled inputs (sec. 33) | 0 / 0 % | 171 / 222 | 0.002 / 0.003 |
+| **Double DQN, raw inputs** | **13 / 7 %** | 113 / 124 | 0.003 / 0.004 |
+| **DQN, raw inputs** | **3 / 7 %** | 146 / 125 | 0.004 / 0.004 |
+| CleanRL's recipe with its Atari settings, 1-step, raw inputs, 3 seeds (last evaluation, 50 fights) | 0 / 0 / 0 % | 214 / 219 / 214 | - |
+
+**What this corrects.**
+- The 0-1 % of DQN and Double DQN in sections 33-34 is the result of DQN **with our input scaling**, not of standard DQN. Do not quote it as such.
+- After 2M steps, Double DQN with raw inputs is close to Munchausen DQN with scaled inputs (15 / 8 % with tau 0.003, 25 / 14 % with 0.01).
+  So sections 33-34 cannot say that the learning rule alone explains the 82.8 %. That number itself stands.
+- The small action gap is at most a part of the cause: raw inputs win fights with a gap only slightly wider.
+
+**Why scaling may hurt (not tested).** 19 of the 44 inputs can reach 5 or more standard deviations, for example the boss's HP and phase 2, which
+random play hardly ever moves. A better agent then feeds the network values far outside what it was trained on.
+
+**Limits.** 2 seeds and 2M steps (8M steps and 5 seeds: section 36). Munchausen DQN with raw inputs was not run. CleanRL's recipe fails at 2M
+steps with 1-step rewards, so raw inputs alone are not enough.
+
+Data and scripts: `report/data/round21_input_scaling_check_2M/`.
+
+## 36. DQN and Double DQN with raw inputs, 8M steps, 5 seeds (23 Dec 2026)
+
+Commands: `dqn.py --n-step 3 --raw-inputs --steps 8000000` and the same with `--double`, seeds 0-4. All other settings are those of
+the scaled runs of section 33, so for DQN and Double DQN the input scaling is the only change. All 10 runs ended without error.
+
+**The comparison on the full fight** (level 3, 8M steps, 5 seeds, last checkpoint, 100 unseen fights, seeds 200000-200099):
+
+| Method | Seed 0 | Seed 1 | Seed 2 | Seed 3 | Seed 4 | Wins at 2M | Wins at 4M | Wins at 8M: mean (95 % interval over seeds) | Best checkpoint |
+|---|---|---|---|---|---|---|---|---|---|
+| **PPO** | 94 % | 97 % | 97 % | 97 % | 96 % | 28.4 % (0-54) | 79.6 % (65-88) | **96.2 %** (95-97 %) | 95.0 % |
+| Munchausen DQN, 1M buffer, scaled inputs | 93 % | 74 % | 90 % | 75 % | 82 % | 0.6 % (0-1) | 67.6 % (57-75) | **82.8 %** (76-90 %) | 85.2 % |
+| A2C, entropy 0.01 + normalized advantages | 48 % | 77 % | 85 % | 60 % | 54 % | 18.2 % (0-35) | 37.8 % (0-67) | **64.8 %** (53-77 %) | 67.6 % |
+| **DQN, raw inputs** | 29 % | 28 % | 29 % | 42 % | 25 % | 2.0 % (0-4) | 19.0 % (11-27) | **30.6 %** (27-37 %) | 33.4 % |
+| **Double DQN, raw inputs** | 12 % | 22 % | 25 % | 25 % | 31 % | 5.4 % (2-9) | 24.6 % (11-41) | **23.0 %** (17-28 %) | 33.6 % |
+| Standard A2C | 0 % | 38 % | 19 % | 0 % | 0 % | 0 % | 2.8 % (0-8) | 11.4 % (0-27 %) | 11.2 % |
+| Double DQN, scaled inputs (sec. 33) | 0 % | 1 % | - | - | - | 0 % | 0 % | 0.5 % | 0.5 % |
+| DQN, scaled inputs (sec. 33) | 0 % | 0 % | - | - | - | 0.5 % (0-1) | 0.5 % (0-1) | 0 % | 1.5 % |
+
+Seed columns: last checkpoint at 8M steps. Wins at 2M and 4M: mean (min-max) of the seeds at the nearest evaluation, on the 100
+*validation* fights played during training. The 8M column uses the 100 *unseen* fights, so compare the methods inside a column.
+
+**Room for improvement.** At 8M steps PPO is close to the ceiling (96 %). At 2M it wins only 28 %, and its seeds go from 0 to 54 %, so a better
+method can still show a gain in learning speed. The order also changes with the budget: at 2M steps A2C (18 %) is above Munchausen DQN (1 %),
+at 4M it is below (38 against 68 %). Exact permutation tests, two-sided, not corrected for the 6 comparisons:
+
+| | PPO vs Munchausen DQN | PPO vs A2C | Munchausen DQN vs A2C |
+|---|---|---|---|
+| 2M steps | p = 0.048 | p = 0.44 | p = 0.048 |
+| 4M steps | p = 0.07 | p = 0.016 | p = 0.048 |
+
+With 5 seeds, PPO is not proven faster than A2C at 2M steps, or than Munchausen DQN at 4M steps.
+
+Mean validation wins during training:
+
+| Steps | 1M | 2M | 3M | 4M | 5M | 6M | 7M | 8M |
+|---|---|---|---|---|---|---|---|---|
+| DQN, raw inputs | 0 % | 2 % | 5 % | 19 % | 19 % | 23 % | 23 % | 27 % |
+| Double DQN, raw inputs | 0 % | 5 % | 12 % | 25 % | 26 % | 24 % | 22 % | 25 % |
+
+![v1 level 3 learning curves](figures/v1_level3_learning_curves.png)
+
+**What this shows.**
+- **Our input scaling was the reason for the 0-1 %.** Every raw run wins 12-42 %, every scaled run 0-1 %.
+- PPO, Munchausen DQN and A2C (entropy bonus) are each above DQN and above Double DQN (exact permutation test over the seeds, p = 0.008 each).
+- **Double DQN is not better than DQN** here: 23.0 against 30.6 %, p = 0.11. The difference is not proven in either direction.
+- DQN against standard A2C: p = 0.08. Not proven.
+- Double DQN has stayed at 22-26 % since 4M steps. DQN still climbs slowly (19 to 27 %).
+
+**They read the attacks** (200 other fights per agent, one part of the observation spoiled; hit rates on 40 fights each):
+
+| Last checkpoint, seeds 0-4 | Normal | Progress hidden | Kinds rotated | Cracks hidden | Slam hits | Quake hits | Lunge hits |
+|---|---|---|---|---|---|---|---|
+| DQN, raw | 27 / 26 / 25 / 51.5 / 15 % | 0 % | 0 % | 3-7.5 % | 11-26 % | **35-52 %** | 6-18 % |
+| Double DQN, raw | 14 / 26 / 25.5 / 26.5 / 17.5 % | 0 % | 0 % | 4-13 % | 7-17 % | **32-66 %** | 6-16 % |
+
+They play like the other methods, but with more mistakes. The quake is again the attack that beats them (PPO: 12-19 % hits).
+
+**What still limits them** (measured, but causes not separated by a test):
+- *Values too high.* Last 5 evaluations, mean of the seeds: DQN predicts +0.56 and obtains -0.15, Double DQN +0.38 and -0.15 (Munchausen DQN:
+  +0.58 and +0.45). Double DQN reduces the error, not enough to win more. The highest Q stays at 1.3, so nothing blows up.
+- *Small action gap.* Median 0.004-0.006, against about 0.001 for the scaled Double DQN and 0.009-0.014 for Munchausen DQN.
+- *Random moves are expensive.* With 2 % random moves (60 fights per agent) DQN falls from 30 to 9 %, Double DQN from 22 to 5 %.
+
+**Limits.**
+- Munchausen DQN used scaled inputs and a 1M buffer, DQN here raw inputs and a 200k buffer. With equal settings (scaled, 1M buffer) the comparison is
+  Munchausen DQN 82.8 % against Double DQN 0 % (sec. 34). Munchausen DQN with raw inputs was not run.
+- PPO and A2C with raw inputs were not run on the full fight, so we do not know if scaling helps them.
+- Why the scaling hurts DQN was not tested.
+
+Data: `report/data/round22_dqn_raw_3step_level3_8M/`, `report/data/round22_double_dqn_raw_3step_level3_8M/` (`audit.txt`, `action_gaps.txt` included).
+Figure: `python implementation/analysis/plot_v1.py`.

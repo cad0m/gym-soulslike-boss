@@ -1,0 +1,12 @@
+CartPole-v1  DQN        seed 0: mean score   112.5
+CartPole-v1  DQN        seed 1: mean score   154.7
+CartPole-v1  DQN        seed 2: mean score   259.2
+CartPole-v1  Double DQN seed 0: mean score   500.0
+CartPole-v1  Double DQN seed 1: mean score   404.7
+CartPole-v1  Double DQN seed 2: mean score   216.7
+Acrobot-v1   DQN        seed 0: mean score   -90.5
+Acrobot-v1   DQN        seed 1: mean score   -77.9
+Acrobot-v1   DQN        seed 2: mean score   -84.0
+Acrobot-v1   Double DQN seed 0: mean score   -86.3
+Acrobot-v1   Double DQN seed 1: mean score  -121.4
+Acrobot-v1   Double DQN seed 2: mean score   -92.8
